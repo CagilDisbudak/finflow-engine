@@ -22,9 +22,8 @@ class Settings(ServiceSettings):
     fraud_model_version: str = "iforest-v1"
 
     # Optional LLM explanations (never influence decisions). / İsteğe bağlı LLM açıklamaları (kararı etkilemez).
-    fraud_llm_provider: Literal["none", "anthropic", "openai_compatible"] = "none"
-    fraud_llm_model: str = "claude-opus-5-5"
-    anthropic_api_key: str | None = None
+    fraud_llm_provider: Literal["none", "openai_compatible"] = "none"
+    fraud_llm_model: str = "local-model"
     fraud_llm_base_url: str | None = None
     fraud_llm_api_key: str | None = None
     fraud_llm_timeout_seconds: float = 20.0

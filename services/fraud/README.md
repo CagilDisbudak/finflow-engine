@@ -60,13 +60,12 @@ decisions, balances or the saga. Only non-PII data (features, rule hits, scores)
 
 | Variable | Default |
 |---|---|
-| `FRAUD_LLM_PROVIDER` | `none` (`anthropic` \| `openai_compatible`) |
-| `FRAUD_LLM_MODEL` | `claude-opus-5-5` |
-| `ANTHROPIC_API_KEY` | – (Anthropic SDK; otherwise SDK credential discovery) |
+| `FRAUD_LLM_PROVIDER` | `none` (or `openai_compatible`) |
+| `FRAUD_LLM_MODEL` | `local-model` |
 | `FRAUD_LLM_BASE_URL`, `FRAUD_LLM_API_KEY` | – (OpenAI-compatible `/chat/completions`) |
 | `FRAUD_LLM_TIMEOUT_SECONDS` | `20` |
 
-On `none` or any failure (timeout, HTTP error, refusal, empty output) a deterministic EN + TR template is
+On `none` or any failure (timeout, HTTP error, unexpected or empty output) a deterministic EN + TR template is
 stored with `source: "template"` and a `fallback_reason`.
 
 ## Running / Çalıştırma

@@ -2,8 +2,8 @@
 
 Analistler için isteğe bağlı LLM açıklamaları. Kararları, bakiyeleri veya saga akışını ASLA etkilemez.
 
-Providers (``FRAUD_LLM_PROVIDER``): ``none`` | ``anthropic`` (official ``anthropic`` SDK) |
-``openai_compatible`` (``FRAUD_LLM_BASE_URL`` + ``FRAUD_LLM_API_KEY``, ``/chat/completions``).
+Providers (``FRAUD_LLM_PROVIDER``): ``none`` | ``openai_compatible`` (``FRAUD_LLM_BASE_URL`` +
+``FRAUD_LLM_API_KEY``, ``/chat/completions`` – e.g. a local model server).
 Only non-PII data is sent: features, rule hits and scores – no names, e-mails, account numbers or ids.
 Yalnızca kişisel olmayan veri gönderilir. On ``none`` or any failure a deterministic template is used
 (``source = "template"``). / Sağlayıcı yoksa veya hata olursa deterministik şablon kullanılır.
@@ -54,51 +54,6 @@ class LLMProvider(Protocol):
     def complete(self, system: str, user_content: str) -> str: ...
 
 
-class AnthropicProvider:
-    """Claude via the official ``anthropic`` SDK (``client.messages.create``). / Resmi SDK ile Claude."""
-
-    name = "anthropic"
-
-    def __init__(self, *, model: str, api_key: str | None = None, timeout: float = 20.0, client: Any = None) -> None:
-        self.model = model
-        self.api_key = api_key
-        self.timeout = timeout
-        self._client = client
-
-    def client(self) -> Any:
-        if self._client is None:
-            import anthropic
-
-            kwargs: dict[str, Any] = {"timeout": self.timeout, "max_retries": 0}  # bounded by the 20 s budget
-            if self.api_key:
-                kwargs["api_key"] = self.api_key
-            self._client = anthropic.Anthropic(**kwargs)
-        return self._client
-
-    def complete(self, system: str, user_content: str) -> str:
-        import anthropic
-
-        try:
-            response = self.client().messages.create(
-                model=self.model,
-                max_tokens=MAX_TOKENS,
-                system=system,
-                messages=[{"role": "user", "content": user_content}],
-            )
-        except anthropic.APIStatusError as exc:
-            raise LLMError(f"anthropic API error (HTTP {exc.status_code})") from exc
-        except anthropic.APIConnectionError as exc:  # includes APITimeoutError
-            raise LLMError("anthropic connection error or timeout") from exc
-        except anthropic.AnthropicError as exc:
-            raise LLMError(f"anthropic client error: {exc.__class__.__name__}") from exc
-        if getattr(response, "stop_reason", None) == "refusal":
-            raise LLMError("model declined the request (stop_reason=refusal)")
-        text = "".join(block.text for block in response.content if getattr(block, "type", None) == "text").strip()
-        if not text:
-            raise LLMError("empty response")
-        return text
-
-
 class OpenAICompatibleProvider:
     """Any OpenAI-compatible ``/chat/completions`` endpoint (e.g. a local model server)."""
 
@@ -134,11 +89,7 @@ class OpenAICompatibleProvider:
 
 def build_provider(settings: Settings) -> LLMProvider | None:
     """Provider from settings; ``None`` for ``none`` or incomplete configuration. / Ayarlardan sağlayıcı."""
-    provider = settings.fraud_llm_provider
-    if provider == "anthropic":
-        return AnthropicProvider(model=settings.fraud_llm_model, api_key=settings.anthropic_api_key,
-                                 timeout=settings.fraud_llm_timeout_seconds)
-    if provider == "openai_compatible":
+    if settings.fraud_llm_provider == "openai_compatible":
         if not settings.fraud_llm_base_url:
             log.warning("fraud_llm_base_url_missing")
             return None

@@ -5,16 +5,17 @@ HTTP API: yetkilendirme, inceleme akışı, açıklamalar, ayarlar, istatistikle
 
 from __future__ import annotations
 
+import json
 import uuid
-from types import SimpleNamespace
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from finflow_common.events.schemas import FraudReviewed, Role
 from fraud_service.api.deps import get_explanation_generator
 from fraud_service.main import app
-from fraud_service.services.llm import AnthropicProvider, ExplanationGenerator
+from fraud_service.services.llm import ExplanationGenerator, OpenAICompatibleProvider
 from tests.conftest import auth
 from tests.helpers import NOW, build_world, ctx, evaluate_command
 from tests.integration.conftest import outbox
@@ -191,36 +192,36 @@ def test_explain_uses_template_when_llm_disabled(client, open_alert):
 def test_explain_with_fake_llm_client(client, open_alert):
     calls: list[dict] = []
 
-    class FakeMessages:
-        def create(self, **kwargs):
-            calls.append(kwargs)
-            return SimpleNamespace(stop_reason="end_turn", content=[
-                SimpleNamespace(type="text", text="The amount is unusually large.\n---\nTutar olağandışı yüksek.")])
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(json.loads(request.content))
+        return httpx.Response(200, json={"choices": [{"message": {
+            "content": "The amount is unusually large.\n---\nTutar olağandışı yüksek."}}]})
 
-    provider = AnthropicProvider(model="claude-opus-5-5", client=SimpleNamespace(messages=FakeMessages()))
+    provider = OpenAICompatibleProvider(base_url="http://llm.test/v1", model="local-model",
+                                        transport=httpx.MockTransport(handler))
     app.dependency_overrides[get_explanation_generator] = lambda: ExplanationGenerator(provider)
     assert client.put(f"{API}/settings", json={"llm_enabled": True}, headers=auth(Role.ADMIN)).status_code == 200
     url = f"{API}/alerts/{open_alert['alert_id']}/explain?refresh=true"
     llm = client.post(url, headers=auth(Role.FRAUD_ANALYST)).json()["llm_explanation"]
-    assert llm["source"] == "llm" and llm["model"] == "claude-opus-5-5"
+    assert llm["source"] == "llm" and llm["model"] == "local-model"
     assert llm["text_tr"] == "Tutar olağandışı yüksek."
-    sent = calls[0]["messages"][0]["content"]
+    sent = calls[0]["messages"][1]["content"]
     assert open_alert["payment_id"] not in sent and str(open_alert["customer"]) not in sent
     assert "FF12" not in sent and '"risk_score": 65' in sent
     assert client.post(f"{API}/alerts/{uuid.uuid4()}/explain", headers=auth(Role.ADMIN)).status_code == 404
 
 
 def test_explain_falls_back_when_llm_fails(client, open_alert):
-    class Broken:
-        def create(self, **kwargs):
-            raise TimeoutError("simulated timeout")
+    def timeout(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("simulated timeout", request=request)
 
-    provider = AnthropicProvider(model="claude-opus-5-5", client=SimpleNamespace(messages=Broken()))
+    provider = OpenAICompatibleProvider(base_url="http://llm.test/v1", model="local-model",
+                                        transport=httpx.MockTransport(timeout))
     app.dependency_overrides[get_explanation_generator] = lambda: ExplanationGenerator(provider)
     client.put(f"{API}/settings", json={"llm_enabled": True}, headers=auth(Role.ADMIN))
     llm = client.post(f"{API}/alerts/{open_alert['alert_id']}/explain",
                       headers=auth(Role.FRAUD_ANALYST)).json()["llm_explanation"]
-    assert llm["source"] == "template" and llm["fallback_reason"] == "llm_error: TimeoutError"
+    assert llm["source"] == "template" and llm["fallback_reason"] == "llm_error: LLMError"
 
 
 # ------------------------------------------------------------------------------------ stats/settings

@@ -298,8 +298,7 @@ services:
       PORT: "8806"
       DATABASE_URL: postgresql+psycopg://fraud_svc:${FRAUD_DB_PASSWORD:-fraud-local-pw}@postgres:5432/finflow_fraud
       FRAUD_LLM_PROVIDER: ${FRAUD_LLM_PROVIDER:-none}
-      FRAUD_LLM_MODEL: ${FRAUD_LLM_MODEL:-claude-opus-5-5}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      FRAUD_LLM_MODEL: ${FRAUD_LLM_MODEL:-local-model}
       FRAUD_LLM_BASE_URL: ${FRAUD_LLM_BASE_URL:-}
       FRAUD_LLM_API_KEY: ${FRAUD_LLM_API_KEY:-}
     ports: ["127.0.0.1:8806:8806"]

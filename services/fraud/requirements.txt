@@ -9,6 +9,5 @@ confluent-kafka>=2.6
 scikit-learn>=1.5
 numpy>=2.0
 joblib>=1.4
-anthropic>=2.0
 httpx>=0.28
 redis>=5.2
