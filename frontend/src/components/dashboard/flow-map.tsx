@@ -1,6 +1,6 @@
 /**
  * "Money in motion" – the payment pipeline as a living map. Coins travel between services along
- * gradient paths; a branch peels failed / compensated payments off to the side.
+ * a single teal pipeline; a branch peels failed / compensated payments off to the side.
  * Colours come only from the semantic palette (--c-brand, --c-warn, --c-flow, --c-good, --c-bad).
  *
  * "Hareketteki para" – ödeme hattı canlı bir harita olarak: paralar servisler arasında akar,
@@ -43,19 +43,11 @@ interface Pt {
 function Orb({ color, icon: Icon, size }: { color: ColorKey; icon: LucideIcon; size: number }) {
   const c = C[color]
   return (
-    <span className="relative flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
-      <span aria-hidden className="ff-breathe absolute -inset-3 rounded-full blur-xl" style={{ background: `color-mix(in oklch, ${c} 45%, transparent)` }} />
-      <span
-        aria-hidden
-        className="ff-spin absolute inset-0 rounded-full"
-        style={{ background: `conic-gradient(from 0deg, ${c}, color-mix(in oklch, ${c} 10%, transparent) 55%, ${c})` }}
-      />
-      <span
-        className="relative flex items-center justify-center rounded-full bg-popover shadow-[inset_0_1px_0_rgb(255_255_255/0.6)]"
-        style={{ width: size - 8, height: size - 8, color: c }}
-      >
-        <Icon className="size-[42%]" strokeWidth={2} aria-hidden />
-      </span>
+    <span
+      className="relative flex shrink-0 items-center justify-center rounded-full border-[1.5px] bg-card"
+      style={{ width: size, height: size, color: c, borderColor: `color-mix(in srgb, ${c} 45%, transparent)`, boxShadow: `0 0 0 6px color-mix(in srgb, ${c} 8%, transparent)` }}
+    >
+      <Icon className="size-[40%]" strokeWidth={1.9} aria-hidden />
     </span>
   )
 }
@@ -147,7 +139,7 @@ export function FlowMap({ m, staff, canFraud }: { m: DashboardMetrics; staff: bo
     const b = pts[i + 1]!
     const from = vertical ? { x: a.x, y: a.y + R + 6 } : { x: a.x + R + 10, y: a.y }
     const to = vertical ? { x: b.x, y: b.y - R - 6 } : { x: b.x - R - 10, y: b.y }
-    return { d: wave(from, to, vertical, vertical ? 26 : 30), from, to, c1: C[stages[i]!.color], c2: C[stages[i + 1]!.color] }
+    return { d: wave(from, to, vertical, vertical ? 26 : 30), from, to, c1: C.flow, c2: C.flow }
   })
   const p1 = pts[1]!
   const gutter = 18
@@ -160,17 +152,17 @@ export function FlowMap({ m, staff, canFraud }: { m: DashboardMetrics; staff: bo
 
   return (
     <Card className="relative gap-0 overflow-hidden px-5 pt-6 pb-4 sm:px-7">
-      <div aria-hidden className="pointer-events-none absolute inset-0 opacity-60 [background-image:radial-gradient(color-mix(in_oklch,var(--c-brand)_22%,transparent)_1px,transparent_1px)] [background-size:22px_22px] [mask-image:radial-gradient(ellipse_70%_60%_at_50%_45%,black,transparent)]" />
+      <div aria-hidden className="pointer-events-none absolute inset-0 opacity-50 [background-image:radial-gradient(color-mix(in_srgb,var(--c-brand)_12%,transparent)_1px,transparent_1px)] [background-size:22px_22px] [mask-image:radial-gradient(ellipse_70%_60%_at_50%_45%,black,transparent)]" />
       <div className="relative flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold">{t('dashboard.flow.title')}</h2>
           <p className="mt-0.5 text-sm text-muted-foreground">{t('dashboard.flow.subtitle')}</p>
         </div>
         {staff && m.active_sagas !== null && m.active_sagas !== undefined ? (
-          <span className="inline-flex items-center gap-2 rounded-full border border-brand/25 bg-brand/10 px-3 py-1 text-xs font-semibold text-brand">
+          <span className="inline-flex items-center gap-2 rounded-full border border-flow/25 bg-flow/10 px-3 py-1 text-xs font-semibold text-flow">
             <span className="relative flex size-2">
-              <span className="absolute inline-flex size-full animate-ping rounded-full bg-brand opacity-60 motion-reduce:animate-none" />
-              <span className="relative inline-flex size-2 rounded-full bg-brand" />
+              <span className="absolute inline-flex size-full animate-ping rounded-full bg-flow opacity-60 motion-reduce:animate-none" />
+              <span className="relative inline-flex size-2 rounded-full bg-flow" />
             </span>
             <Layers className="size-3.5" aria-hidden />
             {t('dashboard.flow.activeSagas', { count: m.active_sagas })}
@@ -190,22 +182,21 @@ export function FlowMap({ m, staff, canFraud }: { m: DashboardMetrics; staff: bo
                   </linearGradient>
                 ))}
                 <linearGradient id={`${uid}-gb`} gradientUnits="userSpaceOnUse" x1={branchFrom.x} y1={branchFrom.y} x2={branchTo.x} y2={branchTo.y}>
-                  <stop offset="0" stopColor={C.warn} />
+                  <stop offset="0" stopColor={C.bad} />
                   <stop offset="1" stopColor={C.bad} />
                 </linearGradient>
               </defs>
               {segs.map((s, i) => (
                 <g key={i}>
-                  <path d={s.d} fill="none" stroke={`url(#${uid}-g${i})`} strokeOpacity="0.16" strokeWidth="14" strokeLinecap="round" />
-                  <path d={s.d} fill="none" stroke={`url(#${uid}-g${i})`} strokeWidth="2.5" strokeLinecap="round" />
+                  <path d={s.d} fill="none" stroke={`url(#${uid}-g${i})`} strokeOpacity="0.07" strokeWidth="12" strokeLinecap="round" />
+                  <path d={s.d} fill="none" stroke={`url(#${uid}-g${i})`} strokeOpacity="0.35" strokeWidth="2" strokeLinecap="round" />
                   <path d={s.d} fill="none" stroke={`url(#${uid}-g${i})`} strokeWidth="2.5" strokeLinecap="round" strokeDasharray="2 10" className="ff-flow-line" strokeOpacity="0.9" />
-                  <Coins path={s.d} color={s.c2} count={coinCount(stages[i + 1]!.value || stages[i]!.value)} dur={2.8} reduced={reduced} />
+                  <Coins path={s.d} color={C.good} count={coinCount(stages[i + 1]!.value || stages[i]!.value)} dur={2.8} reduced={reduced} />
                 </g>
               ))}
-              <path d={branch} fill="none" stroke={`url(#${uid}-gb)`} strokeOpacity="0.14" strokeWidth="12" strokeLinecap="round" />
+              <path d={branch} fill="none" stroke={`url(#${uid}-gb)`} strokeOpacity="0.06" strokeWidth="10" strokeLinecap="round" />
               <path d={branch} fill="none" stroke={`url(#${uid}-gb)`} strokeWidth="2" strokeLinecap="round" strokeDasharray="5 7" className="ff-flow-line" />
-              <circle cx={branchFrom.x} cy={branchFrom.y} r="4" fill={C.warn} />
-              <circle cx={branchFrom.x} cy={branchFrom.y} r="8" fill={C.warn} opacity="0.2" />
+              <circle cx={branchFrom.x} cy={branchFrom.y} r="3.5" fill={C.bad} />
               <Coins path={branch} color={C.bad} count={Math.min(3, coinCount(failed.value))} dur={3.6} reduced={reduced} />
             </svg>
 

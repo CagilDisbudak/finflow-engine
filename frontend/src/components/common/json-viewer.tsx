@@ -8,15 +8,15 @@ import { CopyButton } from './copy-button'
 function Primitive({ value }: { value: unknown }) {
   if (value === null) return <span className="text-zinc-500">null</span>
   if (typeof value === 'string') return <span className="break-all text-emerald-700 dark:text-emerald-400">"{value}"</span>
-  if (typeof value === 'number') return <span className="text-cyan-700 dark:text-cyan-400">{value}</span>
-  if (typeof value === 'boolean') return <span className="text-violet-700 dark:text-violet-400">{String(value)}</span>
+  if (typeof value === 'number') return <span className="text-teal-700 dark:text-teal-300">{value}</span>
+  if (typeof value === 'boolean') return <span className="text-amber-700 dark:text-amber-300">{String(value)}</span>
   return <span className="text-zinc-500">{String(value)}</span>
 }
 
 function Node({ name, value, depth, defaultOpenDepth }: { name?: string; value: unknown; depth: number; defaultOpenDepth: number }) {
   const [open, setOpen] = useState(depth < defaultOpenDepth)
   const isObj = typeof value === 'object' && value !== null
-  const label = name !== undefined ? <span className="text-sky-800 dark:text-sky-300">"{name}": </span> : null
+  const label = name !== undefined ? <span className="text-foreground/70">"{name}": </span> : null
   if (!isObj) {
     return (
       <div className="pl-4">

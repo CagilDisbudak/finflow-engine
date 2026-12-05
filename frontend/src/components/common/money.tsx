@@ -7,7 +7,7 @@ export function MoneyText({ amount, currency, signed, className }: { amount: str
   const { i18n } = useTranslation()
   const negative = typeof amount === 'string' && amount.trim().startsWith('-')
   return (
-    <span className={cn('tabular whitespace-nowrap', signed && (negative ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'), className)}>
+    <span className={cn('tabular whitespace-nowrap', signed && (negative ? 'text-red-600 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'), className)}>
       {formatMoney(amount, currency, i18n.language, { signed })}
     </span>
   )

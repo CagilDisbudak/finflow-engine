@@ -55,7 +55,7 @@ function VerificationResults({ verification }: { verification: Record<string, un
         return (
           <li key={k} className="rounded-lg border p-3">
             <div className="flex items-center gap-2 text-sm font-medium">
-              {ok === true ? <CheckCircle2 className="size-4 text-emerald-600" aria-label={t('simulation.passed')} /> : ok === false ? <XCircle className="size-4 text-rose-600" aria-label={t('simulation.failed')} /> : null}
+              {ok === true ? <CheckCircle2 className="size-4 text-emerald-600" aria-label={t('simulation.passed')} /> : ok === false ? <XCircle className="size-4 text-red-600" aria-label={t('simulation.failed')} /> : null}
               {t(`simulation.checks.${k}`, { defaultValue: k })}
             </div>
             {typeof v === 'object' && v !== null ? <JsonViewer value={v} defaultOpenDepth={1} className="mt-2" /> : typeof v !== 'boolean' ? <p className="mt-1 font-mono text-xs">{String(v)}</p> : null}
@@ -100,7 +100,7 @@ function RunPanel({ runId, scenarios }: { runId: string; scenarios: SimulationSc
                   <ol className="relative max-h-[480px] space-y-3 overflow-y-auto border-l pl-4" aria-live="polite">
                     {r.steps.map((s, i) => (
                       <li key={`${s.at}-${i}`} className="text-sm">
-                        <span className={cn('absolute -left-[5px] mt-1.5 size-2.5 rounded-full border-2 border-background', s.status === 'FAILED' || s.status === 'ERROR' ? 'bg-rose-500' : s.status === 'PASSED' || s.status === 'OK' || s.status === 'SUCCEEDED' ? 'bg-emerald-500' : 'bg-primary')} aria-hidden />
+                        <span className={cn('absolute -left-[5px] mt-1.5 size-2.5 rounded-full border-2 border-background', s.status === 'FAILED' || s.status === 'ERROR' ? 'bg-red-500' : s.status === 'PASSED' || s.status === 'OK' || s.status === 'SUCCEEDED' ? 'bg-emerald-500' : 'bg-primary')} aria-hidden />
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-mono text-xs text-muted-foreground tabular">{formatTime(s.at, i18n.language)}</span>
                           <span className="rounded bg-muted px-1.5 text-[11px] font-medium">{t(`simulation.stepStatus.${s.status}`, { defaultValue: s.status })}</span>

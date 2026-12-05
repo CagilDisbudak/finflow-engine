@@ -29,7 +29,7 @@ export default function WalletsPage() {
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {d.items.map((w) => (
               <Link key={w.id} to={`/accounts/${w.id}`} className="group rounded-xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-                <Card className="relative overflow-hidden border-0 bg-gradient-to-br from-blue-700 to-indigo-800 text-white transition-shadow group-hover:shadow-lg">
+                <Card className="relative overflow-hidden border-0 bg-[#0c1311] text-white dark:bg-[#18211e] transition-shadow group-hover:shadow-lg">
                   <CardContent className="space-y-6 px-5">
                     <div className="flex items-center justify-between">
                       <span className="text-sm font-medium opacity-90">{w.nickname || t('accountType.WALLET')}</span>

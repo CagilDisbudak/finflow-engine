@@ -25,9 +25,9 @@ export function ErrorState({ error, onRetry, compact }: { error: unknown; onRetr
   return (
     <div
       role="alert"
-      className={`flex flex-col items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50/60 px-6 text-center dark:border-rose-900 dark:bg-rose-950/30 ${compact ? 'py-4' : 'py-10'}`}
+      className={`flex flex-col items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50/60 px-6 text-center dark:border-red-900 dark:bg-red-950/30 ${compact ? 'py-4' : 'py-10'}`}
     >
-      <AlertTriangle className="size-7 text-rose-500" aria-hidden />
+      <AlertTriangle className="size-7 text-red-500" aria-hidden />
       <p className="font-medium">{t('errors.loadFailed')}</p>
       <p className="max-w-lg text-sm text-muted-foreground">{d.message}</p>
       {d.correlationId ? (

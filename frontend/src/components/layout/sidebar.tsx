@@ -10,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/providers/auth-context'
 import { navForRole, shortKey, type NavItem } from '@/routes/nav'
+import { Logo } from './brand'
 
 
 /** Vertical list used inside the mobile sheet. / Mobil menüdeki dikey liste. */
@@ -89,7 +90,7 @@ export function Sidebar() {
   return (
     <aside className="fixed inset-y-3 left-3 z-30 hidden w-[84px] flex-col items-center rounded-[28px] border border-sidebar-border bg-sidebar py-4 shadow-card backdrop-blur-2xl backdrop-saturate-150 lg:flex">
       <Link to="/dashboard" aria-label="FinFlow" className="mb-3 shrink-0 rounded-[14px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-        <img src="/favicon.svg" alt="" className="size-10 drop-shadow-[0_8px_14px_rgba(91,63,240,0.35)]" />
+        <Logo className="size-10" />
       </Link>
       <nav aria-label={t('nav.main')} className="flex w-full flex-1 flex-col items-center overflow-y-auto px-2 pb-4 [mask-image:linear-gradient(to_bottom,black_calc(100%-28px),transparent)] [scrollbar-width:none]">
         {sections.map((section, i) => (

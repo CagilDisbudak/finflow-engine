@@ -24,9 +24,9 @@ function Item({ p, lang, dup }: { p: Payment; lang: string; dup?: boolean }) {
     <Link
       to={`/payments/${p.id}`}
       tabIndex={dup ? -1 : undefined}
-      className="group flex shrink-0 items-center gap-3 rounded-2xl border border-[var(--glass-edge)] bg-popover/70 py-2 pr-4 pl-2 shadow-card backdrop-blur transition-colors hover:border-brand/30 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="group flex shrink-0 items-center gap-3 rounded-2xl border border-[var(--glass-edge)] bg-card py-2 pr-4 pl-2 shadow-card transition-colors hover:border-foreground/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
-      <span className="flex size-8 items-center justify-center rounded-xl bg-brand/10 text-brand">
+      <span className="flex size-8 items-center justify-center rounded-xl bg-muted text-foreground">
         <Icon className="size-4" aria-hidden />
       </span>
       <span className="flex flex-col leading-tight">
@@ -52,7 +52,7 @@ export function PaymentTicker() {
   const loop = reduced ? items : [...items, ...items]
   return (
     <section aria-label={t('dashboard.recentPayments')} className="ff-marquee-wrap relative flex items-center gap-3">
-      <span className="flex shrink-0 items-center gap-2 rounded-full bg-brand px-3 py-1.5 text-xs font-semibold text-primary-foreground shadow-[0_6px_16px_-6px_var(--c-brand)]">
+      <span className="flex shrink-0 items-center gap-2 rounded-full bg-brand px-3 py-1.5 text-xs font-semibold text-primary-foreground">
         <Radio className="size-3.5" aria-hidden />
         <span className="hidden sm:inline">{t('dashboard.flow.live')}</span>
       </span>

@@ -2,14 +2,32 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { cn } from '@/lib/utils'
 
-/** Two-tone wordmark: "Fin" + gradient "Flow". / İki tonlu marka yazısı. */
-export function Wordmark({ className }: { className?: string }) {
+/**
+ * FinFlow mark: an "F" whose middle stroke is the mint "money" line. Ink tile in light mode,
+ * mint tile in dark mode. / FinFlow logosu: orta çizgisi nane yeşili "para" çizgisi olan bir "F".
+ */
+export function Logo({ className, inverse = false }: { className?: string; inverse?: boolean }) {
+  if (inverse) {
+    return (
+      <svg viewBox="0 0 64 64" fill="none" aria-hidden className={cn('size-8 shrink-0', className)}>
+        <rect width="64" height="64" rx="16" fill="#10b981" />
+        <path d="M23 46V21h21" stroke="#0c1311" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M23 33.5h13" stroke="#fff" strokeWidth="7" strokeLinecap="round" />
+      </svg>
+    )
+  }
   return (
-    <span className={cn('font-display font-semibold tracking-tight', className)}>
-      Fin
-      <span className="bg-gradient-to-r from-[#7C5CFF] via-[#5B3FF0] to-[#14B8A6] bg-clip-text text-transparent dark:from-[#B9A6FF] dark:via-[#8F7BFF] dark:to-[#5EEAD4]">Flow</span>
-    </span>
+    <svg viewBox="0 0 64 64" fill="none" aria-hidden className={cn('size-8 shrink-0', className)}>
+      <rect width="64" height="64" rx="16" className="fill-[#0c1311] dark:fill-[#10b981]" />
+      <path d="M23 46V21h21" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" className="stroke-white dark:stroke-[#0c1311]" />
+      <path d="M23 33.5h13" strokeWidth="7" strokeLinecap="round" className="stroke-[#10b981] dark:stroke-white" />
+    </svg>
   )
+}
+
+/** Plain wordmark. / Marka yazısı. */
+export function Wordmark({ className }: { className?: string }) {
+  return <span className={cn('font-display font-semibold tracking-[-0.03em]', className)}>FinFlow</span>
 }
 
 /** Logo + wordmark. `inverted` uses sidebar colours. / Logo ve marka adı. */
@@ -17,7 +35,7 @@ export function BrandMark({ inverted = true, className }: { inverted?: boolean; 
   const { t } = useTranslation()
   return (
     <Link to="/dashboard" className={cn('flex items-center gap-2.5 rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none', className)}>
-      <img src="/favicon.svg" alt="" className="size-8 drop-shadow-[0_4px_10px_rgba(91,63,240,0.35)]" />
+      <Logo />
       <div className="min-w-0 leading-tight">
         <p className="text-[15px]">
           <Wordmark />

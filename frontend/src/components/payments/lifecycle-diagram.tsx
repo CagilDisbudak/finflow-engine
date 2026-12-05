@@ -25,17 +25,17 @@ const POS: Record<PaymentStatus, { x: number; y: number }> = {
 }
 
 const SVG_TONE: Record<Tone, { fill: string; stroke: string; text: string }> = {
-  neutral: { fill: 'fill-slate-100 dark:fill-slate-800', stroke: 'stroke-slate-500', text: 'fill-slate-800 dark:fill-slate-100' },
-  info: { fill: 'fill-sky-50 dark:fill-sky-950', stroke: 'stroke-sky-500', text: 'fill-sky-800 dark:fill-sky-200' },
-  progress: { fill: 'fill-cyan-50 dark:fill-cyan-950', stroke: 'stroke-cyan-500', text: 'fill-cyan-800 dark:fill-cyan-200' },
-  violet: { fill: 'fill-violet-50 dark:fill-violet-950', stroke: 'stroke-violet-500', text: 'fill-violet-800 dark:fill-violet-200' },
-  indigo: { fill: 'fill-indigo-50 dark:fill-indigo-950', stroke: 'stroke-indigo-500', text: 'fill-indigo-800 dark:fill-indigo-200' },
+  neutral: { fill: 'fill-stone-100 dark:fill-stone-800', stroke: 'stroke-stone-500', text: 'fill-stone-800 dark:fill-stone-100' },
+  info: { fill: 'fill-teal-50 dark:fill-teal-950', stroke: 'stroke-teal-500', text: 'fill-teal-800 dark:fill-teal-200' },
+  progress: { fill: 'fill-teal-50 dark:fill-teal-950', stroke: 'stroke-teal-500', text: 'fill-teal-800 dark:fill-teal-200' },
+  violet: { fill: 'fill-teal-50 dark:fill-teal-950', stroke: 'stroke-teal-500', text: 'fill-teal-800 dark:fill-teal-200' },
+  indigo: { fill: 'fill-teal-50 dark:fill-teal-950', stroke: 'stroke-teal-500', text: 'fill-teal-800 dark:fill-teal-200' },
   success: { fill: 'fill-emerald-50 dark:fill-emerald-950', stroke: 'stroke-emerald-500', text: 'fill-emerald-800 dark:fill-emerald-200' },
-  teal: { fill: 'fill-teal-50 dark:fill-teal-950', stroke: 'stroke-teal-500', text: 'fill-teal-800 dark:fill-teal-200' },
+  teal: { fill: 'fill-emerald-50 dark:fill-emerald-950', stroke: 'stroke-emerald-500', text: 'fill-emerald-800 dark:fill-emerald-200' },
   warning: { fill: 'fill-amber-50 dark:fill-amber-950', stroke: 'stroke-amber-500', text: 'fill-amber-800 dark:fill-amber-200' },
   serious: { fill: 'fill-orange-50 dark:fill-orange-950', stroke: 'stroke-orange-500', text: 'fill-orange-800 dark:fill-orange-200' },
-  danger: { fill: 'fill-rose-50 dark:fill-rose-950', stroke: 'stroke-rose-500', text: 'fill-rose-800 dark:fill-rose-200' },
-  muted: { fill: 'fill-zinc-100 dark:fill-zinc-800', stroke: 'stroke-zinc-500', text: 'fill-zinc-700 dark:fill-zinc-200' },
+  danger: { fill: 'fill-red-50 dark:fill-red-950', stroke: 'stroke-red-500', text: 'fill-red-800 dark:fill-red-200' },
+  muted: { fill: 'fill-stone-100 dark:fill-stone-800', stroke: 'stroke-stone-400', text: 'fill-stone-600 dark:fill-stone-300' },
 }
 
 /** Incoming-edge counts per target, used to fan edge endpoints out. */
@@ -102,7 +102,7 @@ export function LifecycleDiagram({ history, current, className }: { history?: St
               <path d="M 0 0 L 10 5 L 0 10 z" className="fill-muted-foreground/50" />
             </marker>
             <marker id="ff-arrow-taken" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M 0 0 L 10 5 L 0 10 z" className="fill-primary" />
+              <path d="M 0 0 L 10 5 L 0 10 z" className="fill-flow" />
             </marker>
           </defs>
 
@@ -115,7 +115,7 @@ export function LifecycleDiagram({ history, current, className }: { history?: St
                 <path
                   d={geo.d}
                   fill="none"
-                  className={taken ? 'stroke-primary' : 'stroke-muted-foreground/35'}
+                  className={taken ? 'stroke-flow' : 'stroke-muted-foreground/35'}
                   strokeWidth={taken ? 2.5 : 1.25}
                   strokeDasharray={taken ? undefined : '4 4'}
                   markerEnd={taken ? 'url(#ff-arrow-taken)' : 'url(#ff-arrow)'}

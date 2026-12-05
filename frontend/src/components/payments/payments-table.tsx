@@ -57,7 +57,7 @@ export function PaymentsTable({ payments, ownAccountIds, compact }: { payments: 
                       </span>
                     ) : null}
                     {dir === 'out' ? (
-                      <span className="flex size-6 items-center justify-center rounded-full bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-400">
+                      <span className="flex size-6 items-center justify-center rounded-full bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400">
                         <ArrowUpRight className="size-3.5" aria-label={t('payment.outgoing')} />
                       </span>
                     ) : null}
