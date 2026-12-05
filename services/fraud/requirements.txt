@@ -1,0 +1,14 @@
+# Fraud service dependencies (finflow-common is installed separately with [kafka,sqlalchemy,fastapi]).
+# Dolandırıcılık servisi bağımlılıkları.
+fastapi>=0.115
+uvicorn[standard]>=0.32
+sqlalchemy>=2.0.36
+alembic>=1.14
+psycopg[binary]>=3.2
+confluent-kafka>=2.6
+scikit-learn>=1.5
+numpy>=2.0
+joblib>=1.4
+anthropic>=2.0
+httpx>=0.28
+redis>=5.2

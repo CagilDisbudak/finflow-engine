@@ -1,0 +1,511 @@
+# FinFlow – local platform / yerel platform
+# Start everything / Her şeyi başlat:  docker compose up --build
+# Educational simulation only – no real money. / Yalnızca eğitim amaçlı simülasyon – gerçek para yok.
+name: finflow
+
+x-python-env: &python-env
+  ENVIRONMENT: ${ENVIRONMENT:-local}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  LOG_FORMAT: ${LOG_FORMAT:-json}
+  REDIS_URL: redis://redis:6379/0
+  CHAOS_REDIS_URL: redis://redis:6379/0
+  KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  JWKS_URL: http://identity:8801/.well-known/jwks.json
+  JWT_ISSUER: ${JWT_ISSUER:-finflow-identity}
+  JWT_AUDIENCE: ${JWT_AUDIENCE:-finflow-api}
+  INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-local-internal-token-change-me}
+  CHAOS_ENABLED: ${CHAOS_ENABLED:-true}
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+  # 1.0 = trace every request (demo); use e.g. 0.05 for load tests. / Yük testlerinde örn. 0.05 kullanın.
+  OTEL_TRACES_SAMPLER: parentbased_traceidratio
+  OTEL_TRACES_SAMPLER_ARG: ${OTEL_SAMPLE_RATIO:-1.0}
+  METRICS_PORT: "9100"
+  IDENTITY_SERVICE_URL: http://identity:8801
+  ACCOUNT_SERVICE_URL: http://account:8802
+  PAYMENT_SERVICE_URL: http://payment:8803
+  ORCHESTRATOR_SERVICE_URL: http://orchestrator:8804
+  LEDGER_SERVICE_URL: http://ledger:8805
+  FRAUD_SERVICE_URL: http://fraud:8806
+  NOTIFICATION_SERVICE_URL: http://notification:8807
+  REPORTING_SERVICE_URL: http://reporting:8808
+
+x-app: &app
+  restart: unless-stopped
+  stop_grace_period: 25s
+  networks: [finflow]
+  deploy:
+    resources:
+      limits:
+        memory: 384m
+
+x-worker-health: &worker-health
+  test: ["CMD-SHELL", "curl -fsS http://localhost:9100/metrics >/dev/null || exit 1"]
+  interval: 20s
+  timeout: 3s
+  retries: 5
+  start_period: 20s
+
+x-depends-core: &depends-core
+  postgres: { condition: service_healthy }
+  redis: { condition: service_healthy }
+  kafka-init: { condition: service_completed_successfully }
+
+services:
+  # ------------------------------------------------------------------ infrastructure / altyapı
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-finflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-finflow}
+      POSTGRES_DB: finflow
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-identity-local-pw}
+      ACCOUNT_DB_PASSWORD: ${ACCOUNT_DB_PASSWORD:-account-local-pw}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-payment-local-pw}
+      ORCHESTRATOR_DB_PASSWORD: ${ORCHESTRATOR_DB_PASSWORD:-orchestrator-local-pw}
+      LEDGER_DB_PASSWORD: ${LEDGER_DB_PASSWORD:-ledger-local-pw}
+      FRAUD_DB_PASSWORD: ${FRAUD_DB_PASSWORD:-fraud-local-pw}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-notification-local-pw}
+      REPORTING_DB_PASSWORD: ${REPORTING_DB_PASSWORD:-reporting-local-pw}
+    command: ["postgres", "-c", "max_connections=400", "-c", "shared_buffers=256MB"]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    ports: ["127.0.0.1:${POSTGRES_HOST_PORT:-15432}:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [finflow]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes: [redis-data:/data]
+    ports: ["127.0.0.1:${REDIS_HOST_PORT:-16379}:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [finflow]
+
+  kafka:
+    image: apache/kafka:3.9.1
+    restart: unless-stopped
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:19094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:${KAFKA_HOST_PORT:-19094}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_NUM_PARTITIONS: 6
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_HEAP_OPTS: "-Xmx768m -Xms384m"
+    volumes: [kafka-data:/var/lib/kafka/data]
+    ports: ["127.0.0.1:${KAFKA_HOST_PORT:-19094}:19094"]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 15s
+    networks: [finflow]
+    deploy:
+      resources:
+        limits:
+          memory: 1280m
+
+  kafka-init:
+    image: finflow/ledger:local
+    depends_on:
+      kafka: { condition: service_healthy }
+      ledger: { condition: service_started }
+    entrypoint: ["python", "-m", "finflow_common.messaging.topics", "--bootstrap", "kafka:9092", "--replication", "1"]
+    restart: "no"
+    networks: [finflow]
+
+  # ------------------------------------------------------------------ identity
+  identity:
+    <<: *app
+    build: { context: ., dockerfile: services/identity/Dockerfile }
+    image: finflow/identity:local
+    command: ["api"]
+    environment: &identity-env
+      <<: *python-env
+      SERVICE_NAME: identity-service
+      PORT: "8801"
+      DATABASE_URL: postgresql://identity_svc:${IDENTITY_DB_PASSWORD:-identity-local-pw}@postgres:5432/finflow_identity
+      DJANGO_SECRET_KEY: ${IDENTITY_SECRET_KEY:-local-identity-secret-change-me}
+      DJANGO_ALLOWED_HOSTS: "*"
+      JWT_AUTOGENERATE_KEYS: ${JWT_AUTOGENERATE_KEYS:-true}
+      JWT_PRIVATE_KEY_PATH: /keys/jwt_private.pem
+      ACCESS_TOKEN_TTL_MINUTES: ${ACCESS_TOKEN_TTL_MINUTES:-15}
+      REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-7}
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-Demo!Pass2026}
+      CORS_ALLOWED_ORIGINS: http://localhost:5173
+      THROTTLE_ENABLED: ${IDENTITY_THROTTLE_ENABLED:-true}
+    volumes: [identity-keys:/keys]
+    ports: ["127.0.0.1:8801:8801"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  identity-worker:
+    <<: *app
+    healthcheck: *worker-health
+    image: finflow/identity:local
+    command: ["worker"]
+    environment: *identity-env
+    depends_on:
+      <<: *depends-core
+      identity: { condition: service_healthy }
+
+  # ------------------------------------------------------------------ account
+  account:
+    <<: *app
+    build: { context: ., dockerfile: services/account/Dockerfile }
+    image: finflow/account:local
+    command: ["api"]
+    environment: &account-env
+      <<: *python-env
+      SERVICE_NAME: account-service
+      PORT: "8802"
+      DATABASE_URL: postgresql://account_svc:${ACCOUNT_DB_PASSWORD:-account-local-pw}@postgres:5432/finflow_account
+      DJANGO_SECRET_KEY: ${ACCOUNT_SECRET_KEY:-local-account-secret-change-me}
+      DJANGO_ALLOWED_HOSTS: "*"
+    ports: ["127.0.0.1:8802:8802"]
+    depends_on: *depends-core
+
+  account-worker:
+    <<: *app
+    healthcheck: *worker-health
+    image: finflow/account:local
+    command: ["worker"]
+    environment: *account-env
+    depends_on:
+      <<: *depends-core
+      account: { condition: service_healthy }
+
+  # ------------------------------------------------------------------ payment
+  payment:
+    <<: *app
+    build: { context: ., dockerfile: services/payment/Dockerfile }
+    image: finflow/payment:local
+    command: ["api"]
+    environment: &payment-env
+      <<: *python-env
+      SERVICE_NAME: payment-service
+      PORT: "8803"
+      DATABASE_URL: postgresql+psycopg://payment_svc:${PAYMENT_DB_PASSWORD:-payment-local-pw}@postgres:5432/finflow_payment
+      REDIS_URL: redis://redis:6379/3
+      CELERY_BROKER_URL: redis://redis:6379/13
+      IDEMPOTENCY_TTL_HOURS: ${IDEMPOTENCY_TTL_HOURS:-24}
+    ports: ["127.0.0.1:8803:8803"]
+    depends_on: *depends-core
+
+  payment-worker:
+    <<: *app
+    healthcheck: *worker-health
+    image: finflow/payment:local
+    command: ["worker"]
+    environment: *payment-env
+    depends_on:
+      <<: *depends-core
+      payment: { condition: service_healthy }
+
+  payment-celery:
+    <<: *app
+    healthcheck: { disable: true }
+    image: finflow/payment:local
+    command: ["celery"]
+    environment: *payment-env
+    depends_on:
+      <<: *depends-core
+      payment: { condition: service_healthy }
+
+  # ------------------------------------------------------------------ orchestrator
+  orchestrator:
+    <<: *app
+    build: { context: ., dockerfile: services/orchestrator/Dockerfile }
+    image: finflow/orchestrator:local
+    command: ["api"]
+    environment: &orchestrator-env
+      <<: *python-env
+      SERVICE_NAME: orchestrator-service
+      PORT: "8804"
+      DATABASE_URL: postgresql+psycopg://orchestrator_svc:${ORCHESTRATOR_DB_PASSWORD:-orchestrator-local-pw}@postgres:5432/finflow_orchestrator
+      SAGA_STEP_TIMEOUT_SECONDS: ${SAGA_STEP_TIMEOUT_SECONDS:-45}
+      SAGA_MAX_ATTEMPTS: ${SAGA_MAX_ATTEMPTS:-8}
+    ports: ["127.0.0.1:8804:8804"]
+    depends_on: *depends-core
+
+  orchestrator-worker:
+    <<: *app
+    healthcheck: *worker-health
+    image: finflow/orchestrator:local
+    command: ["worker"]
+    environment: *orchestrator-env
+    depends_on:
+      <<: *depends-core
+      orchestrator: { condition: service_healthy }
+
+  # ------------------------------------------------------------------ ledger
+  ledger:
+    <<: *app
+    build: { context: ., dockerfile: services/ledger/Dockerfile }
+    image: finflow/ledger:local
+    command: ["api"]
+    environment: &ledger-env
+      <<: *python-env
+      SERVICE_NAME: ledger-service
+      PORT: "8805"
+      DATABASE_URL: postgresql+psycopg://ledger_svc:${LEDGER_DB_PASSWORD:-ledger-local-pw}@postgres:5432/finflow_ledger
+    ports: ["127.0.0.1:8805:8805"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  ledger-worker:
+    <<: *app
+    healthcheck: *worker-health
+    image: finflow/ledger:local
+    command: ["worker"]
+    environment: *ledger-env
+    depends_on:
+      <<: *depends-core
+      ledger: { condition: service_healthy }
+
+  # ------------------------------------------------------------------ fraud
+  fraud:
+    <<: *app
+    build: { context: ., dockerfile: services/fraud/Dockerfile }
+    image: finflow/fraud:local
+    command: ["api"]
+    environment: &fraud-env
+      <<: *python-env
+      SERVICE_NAME: fraud-service
+      PORT: "8806"
+      DATABASE_URL: postgresql+psycopg://fraud_svc:${FRAUD_DB_PASSWORD:-fraud-local-pw}@postgres:5432/finflow_fraud
+      FRAUD_LLM_PROVIDER: ${FRAUD_LLM_PROVIDER:-none}
+      FRAUD_LLM_MODEL: ${FRAUD_LLM_MODEL:-claude-opus-5-5}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      FRAUD_LLM_BASE_URL: ${FRAUD_LLM_BASE_URL:-}
+      FRAUD_LLM_API_KEY: ${FRAUD_LLM_API_KEY:-}
+    ports: ["127.0.0.1:8806:8806"]
+    depends_on: *depends-core
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+
+  fraud-worker:
+    <<: *app
+    healthcheck: *worker-health
+    image: finflow/fraud:local
+    command: ["worker"]
+    environment: *fraud-env
+    depends_on:
+      <<: *depends-core
+      fraud: { condition: service_healthy }
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+
+  # ------------------------------------------------------------------ notification
+  notification:
+    <<: *app
+    build: { context: ., dockerfile: services/notification/Dockerfile }
+    image: finflow/notification:local
+    command: ["api"]
+    environment: &notification-env
+      <<: *python-env
+      SERVICE_NAME: notification-service
+      PORT: "8807"
+      DATABASE_URL: postgresql+psycopg://notification_svc:${NOTIFICATION_DB_PASSWORD:-notification-local-pw}@postgres:5432/finflow_notification
+    ports: ["127.0.0.1:8807:8807"]
+    depends_on: *depends-core
+
+  notification-worker:
+    <<: *app
+    healthcheck: *worker-health
+    image: finflow/notification:local
+    command: ["worker"]
+    environment: *notification-env
+    depends_on:
+      <<: *depends-core
+      notification: { condition: service_healthy }
+
+  # ------------------------------------------------------------------ reporting
+  reporting:
+    <<: *app
+    build: { context: ., dockerfile: services/reporting/Dockerfile }
+    image: finflow/reporting:local
+    command: ["api"]
+    environment: &reporting-env
+      <<: *python-env
+      SERVICE_NAME: reporting-service
+      PORT: "8808"
+      DATABASE_URL: postgresql://reporting_svc:${REPORTING_DB_PASSWORD:-reporting-local-pw}@postgres:5432/finflow_reporting
+      DJANGO_SECRET_KEY: ${REPORTING_SECRET_KEY:-local-reporting-secret-change-me}
+      DJANGO_ALLOWED_HOSTS: "*"
+      REDIS_URL: redis://redis:6379/8
+      CELERY_BROKER_URL: redis://redis:6379/14
+      RECONCILIATION_INTERVAL_SECONDS: ${RECONCILIATION_INTERVAL_SECONDS:-300}
+      RECONCILIATION_INFLIGHT_GRACE_SECONDS: ${RECONCILIATION_INFLIGHT_GRACE_SECONDS:-60}
+    ports: ["127.0.0.1:8808:8808"]
+    depends_on: *depends-core
+
+  reporting-worker:
+    <<: *app
+    healthcheck: *worker-health
+    image: finflow/reporting:local
+    command: ["worker"]
+    environment: *reporting-env
+    depends_on:
+      <<: *depends-core
+      reporting: { condition: service_healthy }
+
+  reporting-celery:
+    <<: *app
+    healthcheck: { disable: true }
+    image: finflow/reporting:local
+    command: ["celery"]
+    environment: *reporting-env
+    depends_on:
+      <<: *depends-core
+      reporting: { condition: service_healthy }
+
+  # ------------------------------------------------------------------ edge
+  gateway:
+    <<: *app
+    build: { context: ., dockerfile: services/gateway/Dockerfile }
+    image: finflow/gateway:local
+    command: ["api"]
+    environment:
+      <<: *python-env
+      SERVICE_NAME: gateway
+      PORT: "8800"
+      GATEWAY_SELF_URL: http://localhost:8800
+      CORS_ORIGINS: http://localhost:5173
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      RATE_LIMIT_DEFAULT_PER_MIN: ${RATE_LIMIT_DEFAULT_PER_MIN:-600}
+      RATE_LIMIT_AUTH_PER_MIN: ${RATE_LIMIT_AUTH_PER_MIN:-30}
+      RATE_LIMIT_PAYMENT_WRITE_PER_MIN: ${RATE_LIMIT_PAYMENT_WRITE_PER_MIN:-120}
+    ports: ["8800:8800"]
+    depends_on:
+      redis: { condition: service_healthy }
+      identity: { condition: service_healthy }
+
+  frontend:
+    build: { context: ./frontend }
+    image: finflow/frontend:local
+    restart: unless-stopped
+    ports: ["5173:80"]
+    depends_on: [gateway]
+    networks: [finflow]
+
+  # ------------------------------------------------------------------ demo data / demo verisi
+  identity-seed:
+    image: finflow/identity:local
+    command: ["python", "manage.py", "seed_staff"]
+    entrypoint: []
+    environment: *identity-env
+    volumes: [identity-keys:/keys]
+    restart: "no"
+    depends_on:
+      identity: { condition: service_healthy }
+    networks: [finflow]
+
+  seed:
+    image: finflow/gateway:local
+    entrypoint: ["python", "/scripts/seed_demo.py"]
+    environment:
+      GATEWAY_URL: http://gateway:8800
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-Demo!Pass2026}
+    volumes: ["./scripts:/scripts:ro"]
+    restart: "no"
+    depends_on:
+      identity-seed: { condition: service_completed_successfully }
+      gateway: { condition: service_healthy }
+      account-worker: { condition: service_started }
+      payment-worker: { condition: service_started }
+      orchestrator-worker: { condition: service_started }
+      ledger-worker: { condition: service_started }
+      fraud-worker: { condition: service_started }
+    networks: [finflow]
+
+  # ------------------------------------------------------------------ observability / gözlemlenebilirlik
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.114.0
+    command: ["--config=/etc/otel/collector.yaml"]
+    volumes: ["./infra/otel/collector.yaml:/etc/otel/collector.yaml:ro"]
+    restart: unless-stopped
+    networks: [finflow]
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+      MEMORY_MAX_TRACES: "50000"
+    ports: ["127.0.0.1:16686:16686"]
+    deploy:
+      resources:
+        limits:
+          memory: 768m
+    restart: unless-stopped
+    networks: [finflow]
+
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.8.0
+    command: ["--kafka.server=kafka:9092"]
+    depends_on:
+      kafka-init: { condition: service_completed_successfully }
+    restart: unless-stopped
+    networks: [finflow]
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
+    volumes:
+      - ./infra/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    ports: ["127.0.0.1:19090:9090"]
+    restart: unless-stopped
+    networks: [finflow]
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-finflow-grafana-local}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports: ["127.0.0.1:13000:3000"]
+    depends_on: [prometheus]
+    restart: unless-stopped
+    networks: [finflow]
+
+networks:
+  finflow:
+
+volumes:
+  postgres-data:
+  redis-data:
+  kafka-data:
+  identity-keys:
+  prometheus-data:
+  grafana-data:

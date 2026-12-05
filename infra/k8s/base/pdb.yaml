@@ -1,0 +1,13 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: gateway, namespace: finflow }
+spec:
+  minAvailable: 1
+  selector: { matchLabels: { app.kubernetes.io/name: gateway } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: ledger, namespace: finflow }
+spec:
+  minAvailable: 1
+  selector: { matchLabels: { app.kubernetes.io/name: ledger } }

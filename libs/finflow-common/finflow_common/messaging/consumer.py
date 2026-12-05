@@ -1,0 +1,324 @@
+"""Kafka consumer runtime with retry topic, exponential backoff and DLQ.
+
+Retry topic, üstel geri çekilme ve DLQ destekli Kafka tüketici çalışma zamanı.
+
+Delivery is at-least-once: offsets are committed only after the handler (and its DB transaction)
+finished. Handlers must be idempotent – use the inbox helpers (``processed_events``).
+Teslimat en az bir kezdir; ofset yalnızca işleyici ve veritabanı işlemi bittikten sonra işlenir.
+"""
+
+from __future__ import annotations
+
+import json
+import random
+import signal
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Any
+
+from opentelemetry import context as otel_context
+from opentelemetry import trace
+from pydantic import ValidationError
+
+from finflow_common.context import causation_id_var, correlation_id_var
+from finflow_common.events.catalog import EVENT_TYPES, dlq_topic, retry_topic
+from finflow_common.events.envelope import EventEnvelope
+from finflow_common.logging import get_logger
+from finflow_common.messaging.errors import NonRetryableError
+from finflow_common.messaging.producer import OutgoingMessage, Producer
+from finflow_common.metrics import KAFKA_CONSUMED, KAFKA_HANDLER_LATENCY
+from finflow_common.tracing import extract_context, get_tracer
+
+log = get_logger(__name__)
+
+Headers = list[tuple[str, bytes]]
+
+
+@dataclass
+class MessageContext:
+    topic: str
+    original_topic: str
+    partition: int | None = None
+    offset: int | None = None
+    attempt: int = 0
+    headers: Headers = field(default_factory=list)
+
+
+Handler = Callable[[EventEnvelope, MessageContext], None]
+
+
+class Outcome(StrEnum):
+    PROCESSED = "processed"
+    IGNORED = "ignored"
+    RETRIED = "retried"
+    DEAD_LETTERED = "dead_lettered"
+
+
+def _header(headers: Headers | None, name: str) -> str | None:
+    for k, v in headers or []:
+        if k == name and v is not None:
+            return v.decode() if isinstance(v, bytes) else str(v)
+    return None
+
+
+def retry_backoff_seconds(attempt: int, base: float = 1.0, cap: float = 60.0) -> float:
+    """Delay before retry ``attempt`` (1-based): 1s, 2s, 4s, 8s, 16s … ± 10 % jitter."""
+    raw = min(cap, base * (2 ** (attempt - 1)))
+    return raw + random.uniform(0, raw * 0.1)
+
+
+class MessageProcessor:
+    """Broker-agnostic processing core (unit-testable). / Broker'dan bağımsız işleme çekirdeği."""
+
+    def __init__(
+        self,
+        *,
+        service: str,
+        group_id: str,
+        handlers: dict[str, Handler],
+        producer: Producer,
+        max_retries: int = 5,
+        backoff_base: float = 1.0,
+    ) -> None:
+        self.service = service
+        self.group_id = group_id
+        self.handlers = handlers
+        self.producer = producer
+        self.max_retries = max_retries
+        self.backoff_base = backoff_base
+        self.retry_topic = retry_topic(group_id)
+        self.dlq_topic = dlq_topic(group_id)
+
+    def process(
+        self,
+        topic: str,
+        key: str | None,
+        value: bytes,
+        headers: Headers | None = None,
+        partition: int | None = None,
+        offset: int | None = None,
+    ) -> Outcome:
+        headers = list(headers or [])
+        is_retry = topic == self.retry_topic
+        original_topic = _header(headers, "x-original-topic") if is_retry else topic
+        attempt = int(_header(headers, "x-attempt") or 0) if is_retry else 0
+        ctx = MessageContext(topic, original_topic or topic, partition, offset, attempt, headers)
+
+        try:
+            envelope = EventEnvelope.from_bytes(value)
+        except (ValidationError, ValueError, json.JSONDecodeError) as exc:
+            self._dead_letter(ctx, key, value, headers, f"invalid envelope: {exc}")
+            KAFKA_CONSUMED.labels(self.service, ctx.original_topic, "unknown", Outcome.DEAD_LETTERED).inc()
+            return Outcome.DEAD_LETTERED
+
+        handler = self.handlers.get(envelope.event_type)
+        if handler is None:
+            KAFKA_CONSUMED.labels(self.service, ctx.original_topic, envelope.event_type, Outcome.IGNORED).inc()
+            return Outcome.IGNORED
+
+        spec = EVENT_TYPES.get(envelope.event_type)
+        if spec is not None and envelope.schema_version > spec.version:
+            self._dead_letter(ctx, key, value, headers, f"unsupported schema_version {envelope.schema_version}")
+            return Outcome.DEAD_LETTERED
+
+        cid_token = correlation_id_var.set(envelope.correlation_id)
+        cause_token = causation_id_var.set(str(envelope.event_id))
+        otel_token = otel_context.attach(extract_context(headers))
+        started = time.perf_counter()
+        try:
+            with get_tracer(self.service).start_as_current_span(
+                f"consume {envelope.event_type}",
+                kind=trace.SpanKind.CONSUMER,
+                attributes={
+                    "messaging.system": "kafka",
+                    "messaging.destination": ctx.original_topic,
+                    "messaging.message_id": str(envelope.event_id),
+                    "finflow.attempt": attempt,
+                },
+            ):
+                handler(envelope, ctx)
+            outcome = Outcome.PROCESSED
+        except NonRetryableError as exc:
+            log.warning("handler_non_retryable", event_type=envelope.event_type, error=str(exc))
+            self._dead_letter(ctx, key, value, headers, f"non-retryable: {exc}")
+            outcome = Outcome.DEAD_LETTERED
+        except Exception as exc:
+            outcome = self._retry_or_dead_letter(ctx, key, value, headers, exc, envelope.event_type)
+        finally:
+            KAFKA_HANDLER_LATENCY.labels(self.service, envelope.event_type).observe(time.perf_counter() - started)
+            otel_context.detach(otel_token)
+            causation_id_var.reset(cause_token)
+            correlation_id_var.reset(cid_token)
+        KAFKA_CONSUMED.labels(self.service, ctx.original_topic, envelope.event_type, outcome).inc()
+        return outcome
+
+    def _retry_or_dead_letter(
+        self, ctx: MessageContext, key: str | None, value: bytes, headers: Headers, exc: Exception, event_type: str
+    ) -> Outcome:
+        next_attempt = ctx.attempt + 1
+        if next_attempt > self.max_retries:
+            log.error("handler_failed_dead_letter", event_type=event_type, attempt=ctx.attempt, error=str(exc))
+            self._dead_letter(ctx, key, value, headers, f"max retries exceeded: {exc}")
+            return Outcome.DEAD_LETTERED
+        delay = retry_backoff_seconds(next_attempt, self.backoff_base)
+        not_before = time.time() + delay
+        log.warning(
+            "handler_failed_retry", event_type=event_type, attempt=next_attempt, delay_s=round(delay, 2), error=str(exc)
+        )
+        retry_headers = [(k, v) for k, v in headers if not k.startswith("x-")] + [
+            ("x-original-topic", ctx.original_topic.encode()),
+            ("x-attempt", str(next_attempt).encode()),
+            ("x-not-before", f"{not_before:.3f}".encode()),
+            ("x-error", str(exc)[:500].encode()),
+        ]
+        self._publish(OutgoingMessage(self.retry_topic, key or "", value, retry_headers))
+        return Outcome.RETRIED
+
+    def _dead_letter(self, ctx: MessageContext, key: str | None, value: bytes, headers: Headers, reason: str) -> None:
+        dlq_headers = [(k, v) for k, v in headers if not k.startswith("x-")] + [
+            ("x-original-topic", ctx.original_topic.encode()),
+            ("x-attempt", str(ctx.attempt).encode()),
+            ("x-error", reason[:1000].encode()),
+            ("x-failed-at", datetime.now(UTC).isoformat().encode()),
+            ("x-consumer-group", self.group_id.encode()),
+        ]
+        self._publish(OutgoingMessage(self.dlq_topic, key or "", value, dlq_headers))
+
+    def _publish(self, message: OutgoingMessage) -> None:
+        [result] = self.producer.publish_batch([message])
+        if result is not None:
+            # Do not commit the offset: the original message will be re-consumed.
+            raise result
+
+
+class KafkaConsumerRunner:
+    """Blocking poll loop around :class:`MessageProcessor` (confluent-kafka).
+
+    Graceful shutdown: SIGTERM/SIGINT finish the in-flight message, commit, close.
+    """
+
+    def __init__(
+        self,
+        *,
+        bootstrap_servers: str,
+        group_id: str,
+        topics: list[str],
+        processor: MessageProcessor,
+        poll_timeout: float = 1.0,
+        extra_config: dict[str, Any] | None = None,
+    ) -> None:
+        from confluent_kafka import Consumer
+
+        config: dict[str, Any] = {
+            "bootstrap.servers": bootstrap_servers,
+            "group.id": group_id,
+            "enable.auto.commit": False,
+            "auto.offset.reset": "earliest",
+            "partition.assignment.strategy": "cooperative-sticky",
+            "session.timeout.ms": 30000,
+            "max.poll.interval.ms": 300000,
+            "topic.metadata.refresh.interval.ms": 15000,
+        }
+        config.update(extra_config or {})
+        self._consumer = Consumer(config)
+        self.topics = sorted(set(topics + [processor.retry_topic]))
+        self.processor = processor
+        self.poll_timeout = poll_timeout
+        self._paused: dict[tuple[str, int], float] = {}
+        self.stop_event = threading.Event()
+
+    def install_signal_handlers(self) -> None:
+        if threading.current_thread() is threading.main_thread():
+            for sig in (signal.SIGTERM, signal.SIGINT):
+                signal.signal(sig, lambda *_: self.stop_event.set())
+
+    def run(self) -> None:
+        from confluent_kafka import KafkaException, TopicPartition
+
+        self._consumer.subscribe(self.topics)
+        log.info("consumer_started", group=self.processor.group_id, topics=self.topics)
+        try:
+            while not self.stop_event.is_set():
+                self._resume_due(TopicPartition)
+                msg = self._consumer.poll(self.poll_timeout)
+                if msg is None:
+                    continue
+                if msg.error():
+                    log.warning("consumer_error", error=str(msg.error()))
+                    continue
+                headers = msg.headers() or []
+                if msg.topic() == self.processor.retry_topic:
+                    not_before = float(_header(headers, "x-not-before") or 0)
+                    if not_before > time.time():
+                        tp = TopicPartition(msg.topic(), msg.partition(), msg.offset())
+                        self._consumer.pause([tp])
+                        self._consumer.seek(tp)
+                        self._paused[(msg.topic(), msg.partition())] = not_before
+                        continue
+                try:
+                    key = msg.key().decode() if msg.key() else None
+                    self.processor.process(msg.topic(), key, msg.value(), headers, msg.partition(), msg.offset())
+                    # Async commit after the handler's DB commit: still at-least-once (a lost commit only means a
+                    # redelivery that the idempotent handler skips) but no broker round trip per message.
+                    # DB commit sonrası asenkron ofset: yine en az bir kez; mesaj başına broker gidiş-dönüşü yok.
+                    self._consumer.commit(message=msg, asynchronous=True)
+                except (KafkaException, Exception) as exc:
+                    # Retry/DLQ publish failed: rewind so the message is re-processed later.
+                    log.error("consumer_processing_error", error=str(exc), topic=msg.topic())
+                    tp = TopicPartition(msg.topic(), msg.partition(), msg.offset())
+                    self._consumer.seek(tp)
+                    time.sleep(1.0)
+        finally:
+            log.info("consumer_stopping", group=self.processor.group_id)
+            try:
+                try:
+                    self._consumer.commit(asynchronous=False)  # flush the last processed offsets
+                except Exception:
+                    pass
+                self._consumer.close()
+            finally:
+                self.processor.producer.close()
+
+    def _resume_due(self, topic_partition_cls: Any) -> None:
+        if not self._paused:
+            return
+        now = time.time()
+        due = [k for k, t in self._paused.items() if t <= now]
+        if due:
+            self._consumer.resume([topic_partition_cls(t, p) for t, p in due])
+            for k in due:
+                self._paused.pop(k, None)
+
+
+class InMemoryBus:
+    """Synchronous in-process bus for tests: routes produced messages to processors.
+
+    Testler için senkron, süreç içi mesaj yolu.
+    """
+
+    def __init__(self) -> None:
+        self.processors: list[tuple[MessageProcessor, set[str]]] = []
+
+    def register(self, processor: MessageProcessor, topics: list[str]) -> None:
+        self.processors.append((processor, set(topics) | {processor.retry_topic}))
+
+    def deliver(self, messages: list[OutgoingMessage], *, ignore_not_before: bool = True) -> dict[str, int]:
+        """Deliver messages (and any messages produced while handling them) until quiescent."""
+        stats: dict[str, int] = {}
+        queue = list(messages)
+        while queue:
+            m = queue.pop(0)
+            for processor, topics in self.processors:
+                if m.topic not in topics:
+                    continue
+                producer = processor.producer
+                before = len(getattr(producer, "messages", []))
+                outcome = processor.process(m.topic, m.key, m.value, m.headers)
+                stats[outcome] = stats.get(outcome, 0) + 1
+                produced = getattr(producer, "messages", [])[before:]
+                queue.extend(x for x in produced if x.topic.startswith("retry.") and ignore_not_before)
+        return stats

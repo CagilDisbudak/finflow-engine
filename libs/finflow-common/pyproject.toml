@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "finflow-common"
+version = "0.1.0"
+description = "Shared building blocks for FinFlow services (money, events, Kafka, outbox, auth, observability). / FinFlow servisleri için ortak yapı taşları."
+requires-python = ">=3.12"
+license = { text = "MIT" }
+dependencies = [
+  "pydantic>=2.9",
+  "pydantic-settings>=2.6",
+  "structlog>=24.4",
+  "PyJWT[crypto]>=2.10",
+  "httpx>=0.28",
+  "redis>=5.2",
+  "prometheus-client>=0.21",
+  "opentelemetry-api>=1.28",
+  "opentelemetry-sdk>=1.28",
+  "opentelemetry-exporter-otlp-proto-http>=1.28",
+]
+
+[project.optional-dependencies]
+kafka = ["confluent-kafka>=2.6"]
+sqlalchemy = ["sqlalchemy>=2.0.36", "psycopg[binary]>=3.2"]
+fastapi = ["fastapi>=0.115", "opentelemetry-instrumentation-fastapi"]
+django = ["django>=5.1,<6", "djangorestframework>=3.15"]
+
+[tool.setuptools.packages.find]
+include = ["finflow_common*"]
+
+[tool.setuptools.package-data]
+finflow_common = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_default_fixture_loop_scope = "function"
+markers = ["kafka: requires a running Kafka broker"]
+
+[tool.ruff]
+extend = "../../pyproject.toml"
+
+[tool.ruff.lint]
+# Deliberate patterns in the shared library / Ortak kütüphanedeki bilinçli kalıplar:
+# S105/S106/S107 – error-code names and test token types are not passwords;
+# S110/S112/SIM105 – best-effort observability/chaos code must never break the service;
+# RUF012 – Django Meta lists; UP046/UP047 – keep Generic/TypeVar style readable for contributors.
+extend-ignore = ["S105", "S106", "S107", "S110", "S112", "SIM105", "SIM102", "SIM108", "SIM101", "RUF005",
+                 "RUF012", "UP046", "UP047"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "B", "RUF", "E501"]

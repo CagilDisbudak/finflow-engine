@@ -1,0 +1,42 @@
+# pytest / ruff configuration only (dependencies live in requirements.txt).
+# Yalnızca pytest / ruff yapılandırması (bağımlılıklar requirements.txt içinde).
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "reporting_service.settings_test"
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["kafka: requires a running Kafka broker (localhost:19094)"]
+filterwarnings = [
+  "ignore::DeprecationWarning:celery.*",
+  "ignore::DeprecationWarning:kombu.*",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["events", "projections", "reports", "reconciliation", "reporting_service"]
+omit = ["*/migrations/*", "reporting_service/wsgi.py", "reporting_service/settings_test.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["*/migrations/*"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "C4", "SIM", "DJ"]
+ignore = ["DJ001"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B011"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["reporting_service", "events", "projections", "reports", "reconciliation"]
+section-order = ["future", "standard-library", "third-party", "finflow", "first-party", "local-folder"]
+
+[tool.ruff.lint.isort.sections]
+finflow = ["finflow_common"]

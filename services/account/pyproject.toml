@@ -1,0 +1,30 @@
+# pytest / ruff / coverage configuration only (dependencies live in requirements.txt).
+# Yalnızca pytest / ruff / coverage yapılandırması (bağımlılıklar requirements.txt içinde).
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "account_service.settings_test"
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = ["kafka: requires a running Kafka broker"]
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["ignore::DeprecationWarning:opentelemetry.*"]
+
+[tool.coverage.run]
+source = ["accounts", "account_service"]
+omit = ["*/migrations/*", "account_service/wsgi.py", "account_service/asgi.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+src = ["."]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "BLE", "DJ", "C4"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["account_service", "accounts"]

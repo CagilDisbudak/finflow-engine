@@ -1,0 +1,14 @@
+# Identity service dependencies (finflow-common[kafka,django] is installed separately by the Dockerfile).
+# Kimlik servisi bağımlılıkları (finflow-common ayrıca kurulur).
+Django>=5.2,<6
+djangorestframework>=3.15
+djangorestframework-simplejwt>=5.5
+drf-spectacular>=0.28
+django-filter>=24.3
+django-cors-headers>=4.6
+dj-database-url>=2.3
+gunicorn>=23.0
+psycopg[binary]>=3.2
+PyJWT[crypto]>=2.10
+cryptography>=43
+opentelemetry-instrumentation-django

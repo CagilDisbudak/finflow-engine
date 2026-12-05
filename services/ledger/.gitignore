@@ -1,0 +1,6 @@
+# Local test artefacts of the ledger service / Defter servisi yerel test çıktıları
+.hypothesis/
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/

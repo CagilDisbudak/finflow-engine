@@ -1,0 +1,48 @@
+# pytest / ruff / coverage configuration only (the service is not an installable package).
+# Yalnızca pytest / ruff / coverage yapılandırması (servis kurulabilir bir paket değildir).
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+  "kafka: requires a running Kafka broker (none in this suite; registered for CI's -m filter)",
+  "concurrency: spawns many concurrent requests against a real uvicorn server and PostgreSQL",
+]
+filterwarnings = [
+  "ignore::DeprecationWarning:celery.*",
+  "ignore::DeprecationWarning:kombu.*",
+]
+
+[tool.coverage.run]
+source = ["payment_service"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+exclude_also = [
+  "if __name__ == .__main__.:",
+  "raise NotImplementedError",
+  "if TYPE_CHECKING:",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = [".venv", "build"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "BLE", "UP", "C4", "SIM", "RUF", "N"]
+ignore = [
+  "B008",    # FastAPI dependency injection uses calls in defaults
+  "RUF001",  # Turkish letters (ı, ş, ğ …) in strings are intentional
+  "RUF002",  # … in docstrings
+  "RUF003",  # … in comments
+  "RUF012",  # mutable class attributes in SQLAlchemy / pydantic models
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["payment_service", "finflow_common"]
+known-third-party = ["alembic"]

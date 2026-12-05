@@ -1,0 +1,48 @@
+# Ledger service: pytest / ruff / coverage configuration only (dependencies live in requirements.txt).
+# Defter servisi: yalnızca pytest / ruff / coverage ayarları (bağımlılıklar requirements.txt içinde).
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+  "kafka: requires a running Kafka broker",
+  "slow: long-running property / concurrency tests",
+]
+filterwarnings = [
+  "ignore::DeprecationWarning:opentelemetry.*",
+]
+
+[tool.coverage.run]
+source = ["ledger_service"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+exclude_lines = [
+  "pragma: no cover",
+  "if __name__ == .__main__.:",
+  "if TYPE_CHECKING:",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = [".hypothesis"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "BLE", "C4", "SIM", "RUF", "PT", "N"]
+ignore = [
+  "RUF001", "RUF002", "RUF003",  # Turkish characters in strings/docstrings/comments are intended
+  "B008",                        # FastAPI Depends()/Query() in argument defaults
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S311", "S608", "PT011", "PT012", "PT018", "N802"]
+"alembic/**" = ["S608"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["ledger_service"]
+known-third-party = ["finflow_common"]

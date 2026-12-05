@@ -1,0 +1,41 @@
+# pytest / ruff configuration only (the service is not a distributable package).
+# Yalnızca pytest / ruff yapılandırması.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+  "kafka: requires a running Kafka broker",
+]
+filterwarnings = [
+  "ignore::DeprecationWarning:opentelemetry.*",
+]
+
+[tool.coverage.run]
+source = ["fraud_service"]
+omit = ["fraud_service/worker.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["fraud_service/ml/artifacts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "C4", "SIM", "RUF"]
+ignore = [
+  "RUF001", "RUF002", "RUF003",  # Turkish characters in strings/docstrings/comments are intentional
+  "S101",                        # assert is fine in tests and invariants
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "B017"]
+"alembic/**" = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["fraud_service", "finflow_common"]
+known-third-party = ["alembic"]

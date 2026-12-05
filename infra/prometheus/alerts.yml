@@ -1,0 +1,40 @@
+# Alert rules (evaluated by Prometheus; route with Alertmanager in production).
+# Uyarı kuralları (üretimde Alertmanager ile yönlendirin).
+groups:
+  - name: finflow
+    rules:
+      - alert: OutboxBacklogGrowing
+        expr: max by (service) (finflow_outbox_pending_messages) > 100
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "Outbox backlog > 100 in {{ $labels.service }} (Kafka unreachable?)"
+      - alert: KafkaConsumerLagHigh
+        expr: sum by (consumergroup) (clamp_min(kafka_consumergroup_lag, 0)) > 500
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Consumer group {{ $labels.consumergroup }} lag > 500"
+      - alert: DeadLetteredMessages
+        expr: increase(finflow_kafka_messages_consumed_total{outcome="dead_lettered"}[10m]) > 0
+        labels: { severity: critical }
+        annotations:
+          summary: "Messages dead-lettered by {{ $labels.service }} ({{ $labels.event_type }})"
+      - alert: StuckSagas
+        expr: finflow_sagas_active{status="STUCK"} > 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "There are STUCK sagas – check reconciliation"
+      - alert: CircuitOpen
+        expr: max by (service, target) (finflow_circuit_breaker_open) == 1
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "Circuit {{ $labels.target }} open in {{ $labels.service }}"
+      - alert: HighErrorRate
+        expr: sum by (service) (rate(finflow_http_requests_total{status=~"5.."}[5m])) / sum by (service) (rate(finflow_http_requests_total[5m])) > 0.05
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "5xx rate > 5% in {{ $labels.service }}"

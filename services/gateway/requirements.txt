@@ -1,0 +1,4 @@
+# Gateway-specific dependencies (finflow-common[fastapi] is installed separately and brings FastAPI, httpx,
+# redis, PyJWT, structlog, prometheus-client and OpenTelemetry).
+# Gateway'e özgü bağımlılıklar (finflow-common[fastapi] ayrıca kurulur).
+uvicorn[standard]>=0.32

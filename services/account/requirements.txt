@@ -1,0 +1,12 @@
+# Account service runtime dependencies (finflow-common[kafka,django] is installed separately).
+# Hesap servisi çalışma zamanı bağımlılıkları (finflow-common ayrıca kurulur).
+Django>=5.2,<6
+djangorestframework>=3.15
+drf-spectacular>=0.28
+django-filter>=24.3
+dj-database-url>=2.3
+gunicorn>=23.0
+psycopg[binary]>=3.2
+confluent-kafka>=2.6
+opentelemetry-instrumentation-django>=0.49b0
+opentelemetry-instrumentation-psycopg>=0.49b0

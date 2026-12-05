@@ -1,0 +1,77 @@
+# FinFlow – Implementation Tasks / Uygulama Görevleri
+
+Status 2026-12-05: all phases implemented and verified (see README → Verification status).
+
+Legend: `[x]` done and tested · `[~]` implemented, partially verified · `[ ]` not done.
+Açıklama: `[x]` tamamlandı ve test edildi · `[~]` uygulandı, kısmen doğrulandı · `[ ]` yapılmadı.
+
+## Phase 0 – Design / Tasarım
+- [x] Inspect repository (new, empty) / Depo incelemesi (yeni, boş)
+- [x] REQUIREMENTS.md
+- [x] ARCHITECTURE.md (service boundaries, schemas, invariants, lifecycle, API, events, consistency)
+- [x] TASKS.md
+
+## Phase 1 – Infrastructure & authentication / Altyapı ve kimlik doğrulama
+- [x] Shared library `finflow-common` (money, envelope, catalog, kafka runtime, outbox/inbox, auth, errors, logging, tracing, metrics, resilience, chaos) – 43 tests incl. real Kafka + PostgreSQL
+- [x] Identity service: register, login, refresh (rotation + blacklist), me, JWKS, roles, lockout
+- [x] Gateway: routing, JWT pre-check, rate limiting, correlation IDs, circuit breaker, health aggregation
+- [x] Audit log store + API (`audit.recorded` consumer)
+
+## Phase 2 – Accounts & ledger / Hesaplar ve defter
+- [x] Account service: CRUD, freeze/unfreeze/close, movements, reservations, capture/release/credit
+- [x] Ledger service: ledger accounts, atomic balanced posting, reversal, immutability triggers, trial balance
+- [x] Concurrency tests on real PostgreSQL (reservation, posting)
+- [x] Property-based tests (Hypothesis) for ledger balancing
+
+## Phase 3 – Payments & idempotency / Ödemeler ve idempotency
+- [x] Payment API: transfers, deposits, withdrawals, refunds, scheduled transfers, cancel, reverse
+- [x] State machine + history
+- [x] Idempotency (DB unique key, fingerprint, 409 on mismatch, concurrent safety, retention job)
+
+## Phase 4 – Kafka & transactional outbox
+- [x] Topic catalog + creation script, partition key strategy (`docs/events.md` generated)
+- [x] Outbox relay (ordered, retry, backoff), inbox dedupe (shared library, tested on PostgreSQL)
+- [x] Retry topic with exponential backoff, DLQ (shared library, tested on real Kafka)
+
+## Phase 5 – Saga orchestration / Saga orkestrasyonu
+- [x] Transfer / withdrawal / deposit / refund / reversal sagas
+- [x] Timeouts + resend, compensation, STUCK detection, restart recovery
+- [x] Cancellation at step boundaries
+
+## Phase 6 – Fraud & reconciliation / Dolandırıcılık ve mutabakat
+- [x] Rules engine + Isolation Forest (synthetic data), risk levels, explanations
+- [x] Manual review workflow, optional LLM explanations
+- [x] Reconciliation checks, reports, discrepancies review, alerts
+
+## Phase 7 – Frontend / Arayüz
+- [x] App shell, auth, i18n (EN/TR), dark/light mode
+- [x] Customer pages: dashboard, accounts, wallets, transfer, history, details, lifecycle
+- [x] Staff pages: ledger explorer, fraud monitoring/review, reconciliation, event explorer, service health, audit logs, admin settings, simulations
+
+## Phase 8 – Observability & failure simulation / Gözlemlenebilirlik ve hata simülasyonu
+- [x] Prometheus metrics (18 targets up), Grafana dashboard, OpenTelemetry tracing (9 services in Jaeger)
+- [x] Chaos flags + simulation scenarios API + UI
+
+## Phase 9 – Testing & load testing / Test ve yük testi
+- [x] Unit, integration, API, E2E, invariant, idempotency, concurrency, saga, outbox, duplicate event, fraud, authorization, recovery tests
+- [x] Locust scenarios (100 / 500 / 1000 users) measured – docs/benchmarks.md
+- [ ] Raise settlement-pipeline throughput under concurrent load (worker replicas, handler batching) – see benchmarks §5
+
+## Phase 10 – Documentation & GitHub / Dokümantasyon ve GitHub
+- [x] README (EN) + README.tr.md, diagrams, demo walkthrough, screenshots
+- [x] ADRs 0001–0008 (EN + TR)
+- [x] CONTRIBUTING, SECURITY, LICENSE (MIT), roadmap
+- [x] GitHub Actions CI, Makefile, `.env.example`, Kubernetes manifests (Kustomize, generated)
+
+## Decision log / Karar günlüğü
+| Date | Decision |
+|---|---|
+| 2026-12-05 | Saga commands and replies travel over Kafka (no synchronous saga RPC) so that every step is recoverable from the outbox. |
+| 2026-12-05 | Operational balances + reservations in Account Service, journal in Ledger Service; reconciliation proves equality. |
+| 2026-12-05 | One PostgreSQL instance with one database + role per service for local development. |
+| 2026-12-05 | Host ports 88xx/15432/16379/19094 chosen to avoid clashes with other local stacks. |
+| 2026-12-05 | Saga replies matched by (saga_id, step); timed-out commands re-sent with a new event id and identical payload (outbox rows are unique by event id). |
+| 2026-12-05 | Fraud calibration: anomaly weight 40→30, HIGH threshold 60→70 (new-customer signal was double-counted). |
+| 2026-12-05 | Load-test fixes: bulk outbox UPDATE + batch 500, async offset commits, saga step timeout 45 s, Jaeger memory cap, configurable trace sampling. |
+| 2026-12-05 | `CHAOS_REDIS_URL` wins over service Redis URLs so every service sees gateway-written fault flags. |
+| 2026-12-05 | Shared-library fixes found by tests: DRF circular import, `require_roles` under postponed annotations, Decimal→float in FastAPI dict responses, DB clock for outbox backoff. |

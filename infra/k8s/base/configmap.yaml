@@ -1,0 +1,35 @@
+# Non-secret configuration shared by all services. / Tüm servislerin ortak gizli olmayan ayarları.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: finflow-config
+  namespace: finflow
+data:
+  ENVIRONMENT: kubernetes
+  LOG_LEVEL: INFO
+  LOG_FORMAT: json
+  REDIS_URL: redis://redis:6379/0
+  KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  JWKS_URL: http://identity:8801/.well-known/jwks.json
+  JWT_ISSUER: finflow-identity
+  JWT_AUDIENCE: finflow-api
+  CHAOS_ENABLED: "false"
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+  METRICS_PORT: "9100"
+  DJANGO_ALLOWED_HOSTS: "*"
+  IDENTITY_SERVICE_URL: http://identity:8801
+  ACCOUNT_SERVICE_URL: http://account:8802
+  PAYMENT_SERVICE_URL: http://payment:8803
+  ORCHESTRATOR_SERVICE_URL: http://orchestrator:8804
+  LEDGER_SERVICE_URL: http://ledger:8805
+  FRAUD_SERVICE_URL: http://fraud:8806
+  NOTIFICATION_SERVICE_URL: http://notification:8807
+  REPORTING_SERVICE_URL: http://reporting:8808
+  GATEWAY_SELF_URL: http://gateway:8800
+  CELERY_BROKER_URL: redis://redis:6379/13
+  IDEMPOTENCY_TTL_HOURS: "24"
+  SAGA_STEP_TIMEOUT_SECONDS: "45"
+  SAGA_MAX_ATTEMPTS: "8"
+  RECONCILIATION_INTERVAL_SECONDS: "300"
+  RATE_LIMIT_ENABLED: "true"
+  FRAUD_LLM_PROVIDER: none

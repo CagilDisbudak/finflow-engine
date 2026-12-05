@@ -1,0 +1,28 @@
+"""Ledger service settings (environment based). / Defter servisi ayarları (ortam değişkenleri)."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+
+from finflow_common.settings import ServiceSettings
+
+
+class Settings(ServiceSettings):
+    service_name: str = "ledger-service"
+    database_url: str = "postgresql+psycopg://finflow:finflow@localhost:15432/finflow_ledger"
+    port: int = 8805
+    metrics_port: int = 9100
+    db_pool_size: int = 10
+    db_max_overflow: int = 20
+    db_pool_timeout: float = 30.0
+    db_echo: bool = False
+    #: Deliveries of a ledger command that may wait for a missing ``account.created`` before we give up.
+    #: Eksik ``account.created`` için beklenecek teslimat sayısı; sonra UNKNOWN_ACCOUNT ile reddedilir.
+    unknown_account_max_attempts: int = 3
+    outbox_batch_size: int = 200
+    outbox_poll_interval: float = 0.25
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()

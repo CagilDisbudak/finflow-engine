@@ -1,0 +1,61 @@
+{
+  "version": "iforest-v1",
+  "trained_at": "2026-12-05T14:47:29.181801+00:00",
+  "algorithm": "sklearn.ensemble.IsolationForest",
+  "feature_names": [
+    "log_amount",
+    "amount_to_avg_ratio",
+    "hour_sin",
+    "hour_cos",
+    "tx_count_1h",
+    "tx_count_24h",
+    "account_age_days",
+    "is_new_beneficiary",
+    "failed_24h"
+  ],
+  "contamination": 0.02,
+  "n_estimators": 200,
+  "max_samples": 256,
+  "seed": 42,
+  "training_samples": {
+    "normal": 8000,
+    "anomalies": 163
+  },
+  "anomaly_archetypes": [
+    "large_amount",
+    "burst",
+    "new_account_night",
+    "repeated_failures",
+    "mule"
+  ],
+  "calibration": {
+    "lo": 0.41288425830294523,
+    "hi": 0.6744095702155924,
+    "method": "clip((s - p50) / (p99.5 - p50), 0, 1) with s = -score_samples(x)"
+  },
+  "evaluation": {
+    "dataset": {
+      "seed": 43,
+      "normal": 2000,
+      "anomalies": 100
+    },
+    "roc_auc": 0.999,
+    "average_precision": 0.9803,
+    "flag_threshold": 0.5,
+    "precision_at_threshold": 0.6667,
+    "recall_at_threshold": 1.0,
+    "f1_at_threshold": 0.8,
+    "mean_score_normal": 0.0986,
+    "mean_score_anomaly": 0.8453,
+    "false_positive_rate": 0.025,
+    "note": "Synthetic data only; these numbers say nothing about real-world fraud detection."
+  },
+  "library_versions": {
+    "scikit-learn": "1.9.1",
+    "numpy": "2.5.5",
+    "python": "3.12.16"
+  },
+  "educational": true,
+  "disclaimer": "Educational simulation: rules and an Isolation Forest trained on synthetic data. Not a validated production fraud detector.",
+  "disclaimer_tr": "Eğitim amaçlı simülasyon: kurallar ve sentetik veriyle eğitilmiş Isolation Forest. Doğrulanmış bir üretim dolandırıcılık tespit sistemi değildir."
+}

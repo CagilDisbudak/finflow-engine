@@ -1,0 +1,7 @@
+# Payment Service dependencies (finflow-common[kafka,sqlalchemy,fastapi] is installed separately).
+# Ödeme servisi bağımlılıkları (finflow-common ayrıca kurulur).
+alembic>=1.14
+uvicorn[standard]>=0.32
+celery[redis]>=5.4
+redis>=5.2
+httpx>=0.28

@@ -1,0 +1,12 @@
+# Architecture Decision Records / Mimari Karar Kayıtları
+
+| # | Decision / Karar |
+|---|---|
+| [0001](0001-kafka-event-backbone.md) | Why Kafka was selected / Kafka neden seçildi |
+| [0002](0002-double-entry-ledger.md) | Why double-entry bookkeeping / Çift taraflı defter neden |
+| [0003](0003-transactional-outbox.md) | Why the transactional outbox is necessary / Outbox neden gerekli |
+| [0004](0004-idempotency-keys.md) | Why idempotency is required / Idempotency neden gerekli |
+| [0005](0005-redis-not-source-of-truth.md) | Why Redis is not the financial source of truth / Redis neden doğruluk kaynağı değil |
+| [0006](0006-saga-orchestration.md) | Why saga orchestration / Saga orkestrasyonu neden |
+| [0007](0007-consistency-boundaries.md) | Where strong and eventual consistency are used / Güçlü ve nihai tutarlılık nerede |
+| [0008](0008-double-spending-prevention.md) | How double spending is prevented / Çift harcama nasıl önlenir |

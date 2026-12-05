@@ -1,0 +1,45 @@
+# Tooling configuration only (pytest / coverage / ruff). / Yalnızca araç yapılandırması.
+[project]
+name = "finflow-identity-service"
+version = "0.1.0"
+description = "FinFlow Identity Service (Django + DRF). / FinFlow Kimlik Servisi."
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "identity_service.settings_test"
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-ra -m 'not kafka'"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["kafka: requires a running Kafka broker (localhost:19094)"]
+filterwarnings = ["ignore::DeprecationWarning:opentelemetry.*"]
+
+[tool.coverage.run]
+source = ["identity_service", "users", "audit", "admin_settings"]
+omit = ["*/migrations/*", "identity_service/wsgi.py", "identity_service/settings_test.py", "manage.py"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError", "pragma: no cover"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["*/migrations/*"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "S", "DJ", "C4", "SIM", "RUF", "PT"]
+ignore = [
+  "RUF012",  # DRF class attributes (permission_classes, …) are idiomatic mutable lists
+  "RUF001", "RUF002", "RUF003",  # Turkish characters in docstrings/comments are intentional
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106", "S107", "S311", "PT011"]
+"identity_service/settings*.py" = ["S105"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["identity_service", "users", "audit", "admin_settings"]
+known-third-party = ["finflow_common"]

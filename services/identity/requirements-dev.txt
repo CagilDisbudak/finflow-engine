@@ -1,0 +1,6 @@
+# Test / lint tooling (not installed in the runtime image). / Test ve lint araçları (çalışma imajına kurulmaz).
+-r requirements.txt
+pytest>=8.3
+pytest-django>=4.9
+pytest-cov>=6.0
+ruff>=0.8
