@@ -409,7 +409,11 @@ services:
       identity: { condition: service_healthy }
 
   frontend:
-    build: { context: ./frontend }
+    build:
+      context: ./frontend
+      args:
+        VITE_DEMO_LOGIN: ${FRONTEND_DEMO_LOGIN:-true}
+        VITE_DEMO_PASSWORD: ${DEMO_USER_PASSWORD:-Demo!Pass2026}
     image: finflow/frontend:local
     restart: unless-stopped
     ports: ["5173:80"]

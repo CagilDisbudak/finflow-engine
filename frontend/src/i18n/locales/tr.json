@@ -230,7 +230,16 @@
     "featureSaga": "Telafili orkestrasyonlu sagalar",
     "featureLedger": "Değiştirilemez çift taraflı defter",
     "featureFraud": "Açıklanabilir dolandırıcılık puanlaması",
-    "noRealMoney": "FinFlow asla gerçek para hareket ettirmez ve yalnızca sentetik veri kullanır."
+    "noRealMoney": "FinFlow asla gerçek para hareket ettirmez ve yalnızca sentetik veri kullanır.",
+    "demoPrefilled": "Demo yönetici bilgileri dolduruldu – sadece giriş yapın.",
+    "demoSwitch": "Demo hesabını değiştir",
+    "demoRoles": {
+      "admin": "Yönetici",
+      "operator": "Operatör",
+      "analyst": "Dolandırıcılık analisti",
+      "auditor": "Denetçi",
+      "customer": "Müşteri (Alice)"
+    }
   },
   "dashboard": {
     "title": "Tekrar hoş geldiniz, {{name}}",

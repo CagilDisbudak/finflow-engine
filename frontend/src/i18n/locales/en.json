@@ -230,7 +230,16 @@
     "featureSaga": "Orchestrated sagas with compensation",
     "featureLedger": "Immutable double-entry ledger",
     "featureFraud": "Explainable fraud scoring",
-    "noRealMoney": "FinFlow never moves real money and uses synthetic data only."
+    "noRealMoney": "FinFlow never moves real money and uses synthetic data only.",
+    "demoPrefilled": "Demo admin credentials are pre-filled – just sign in.",
+    "demoSwitch": "Switch demo account",
+    "demoRoles": {
+      "admin": "Admin",
+      "operator": "Operator",
+      "analyst": "Fraud analyst",
+      "auditor": "Auditor",
+      "customer": "Customer (Alice)"
+    }
   },
   "dashboard": {
     "title": "Welcome back, {{name}}",

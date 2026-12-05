@@ -13,6 +13,11 @@ COPY . .
 # Base path of the API as seen by the browser (nginx proxies it to the gateway).
 ARG VITE_API_BASE_URL=/api/v1
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
+# Pre-filled demo login (synthetic seed accounts only); set VITE_DEMO_LOGIN=false to disable.
+# Demo girişi formu doldurur (yalnızca sentetik hesaplar); kapatmak için VITE_DEMO_LOGIN=false.
+ARG VITE_DEMO_LOGIN=true
+ARG VITE_DEMO_PASSWORD=Demo!Pass2026
+ENV VITE_DEMO_LOGIN=${VITE_DEMO_LOGIN} VITE_DEMO_PASSWORD=${VITE_DEMO_PASSWORD}
 RUN npm run build
 
 # ---------------------------------------------------------------- runtime stage

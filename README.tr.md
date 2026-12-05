@@ -1,4 +1,8 @@
-# FinFlow – Dağıtık Bankacılık ve Ödeme Motoru
+<p align="center">
+  <img src="docs/assets/logo.svg" width="88" alt="FinFlow logo">
+</p>
+
+<h1 align="center">FinFlow – Dağıtık Bankacılık ve Ödeme Motoru</h1>
 
 > 🇬🇧 English: [README.md](README.md)
 
@@ -46,9 +50,16 @@ verisine dokunmaz. Servisler arası iletişim Kafka üzerinden yapılır. Ayrın
 | Notification | FastAPI | Uygulama içi ve simüle e-posta bildirimleri |
 | Reporting | Django + DRF + Celery | Raporlar, CSV/PDF, pano metrikleri, mutabakat, Kafka olay gezgini |
 
-## Ekran görüntüleri
-Ekran görüntüleri `docs/screenshots/` altındadır (Türkçe arayüz: `10-fraud-monitoring-tr.jpg`,
-`11-customer-dashboard-tr-light.jpg`, `12-transfer-form-tr.jpg`, `13-transfer-completed-tr.jpg`).
+## Ürün turu
+Çalışan `docker compose` ortamında, tohumlanmış sentetik verilerle kaydedilmiştir.
+
+<table>
+<tr><td width="50%"><img src="docs/gifs/01-login-dashboard.gif" alt="Tek tıkla demo girişi (yönetici bilgileri dolu) → platform genel görünümü"><br><sub>Tek tıkla demo girişi (yönetici bilgileri dolu) → platform genel görünümü</sub></td><td width="50%"><img src="docs/gifs/02-transfer-flow.gif" alt="Müşteri transferi: idempotent gönderim → COMPLETED olana kadar canlı yaşam döngüsü"><br><sub>Müşteri transferi: idempotent gönderim → COMPLETED olana kadar canlı yaşam döngüsü</sub></td></tr>
+<tr><td width="50%"><img src="docs/gifs/03-payment-lifecycle.gif" alt="Ödeme yaşam döngüsü: durum makinesi yolu, ters kayıt ve saga kulvarları"><br><sub>Ödeme yaşam döngüsü: durum makinesi yolu, ters kayıt ve saga kulvarları</sub></td><td width="50%"><img src="docs/gifs/04-ledger-explorer.gif" alt="Canlı mizanlı çift taraflı defter gezgini"><br><sub>Canlı mizanlı çift taraflı defter gezgini</sub></td></tr>
+<tr><td width="50%"><img src="docs/gifs/05-fraud-review.gif" alt="Dolandırıcılık izleme → açıklanabilir kural isabetleriyle manuel inceleme"><br><sub>Dolandırıcılık izleme → açıklanabilir kural isabetleriyle manuel inceleme</sub></td><td width="50%"><img src="docs/gifs/06-service-health.gif" alt="Servis sağlığı: devre kesiciler, outbox birikimi, tüketici gecikmesi"><br><sub>Servis sağlığı: devre kesiciler, outbox birikimi, tüketici gecikmesi</sub></td></tr>
+<tr><td width="50%"><img src="docs/gifs/07-kafka-events.gif" alt="DLQ konuları ve ham zarflar dahil Kafka olay gezgini"><br><sub>DLQ konuları ve ham zarflar dahil Kafka olay gezgini</sub></td><td width="50%"><img src="docs/gifs/08-failure-simulation.gif" alt="Hata laboratuvarı: zaman aşımı sonrası tekrar istek → doğrulandı, çift tahsilat yok (2× hız)"><br><sub>Hata laboratuvarı: zaman aşımı sonrası tekrar istek → doğrulandı, çift tahsilat yok (2× hız)</sub></td></tr>
+<tr><td width="50%"><img src="docs/gifs/09-reconciliation.gif" alt="Mutabakat: hesaplar, defter, ödemeler ve sagalar karşılaştırılır"><br><sub>Mutabakat: hesaplar, defter, ödemeler ve sagalar karşılaştırılır</sub></td><td width="50%"><img src="docs/gifs/10-turkish-dark-mode.gif" alt="Tam Türkçe arayüz ve koyu tema"><br><sub>Tam Türkçe arayüz ve koyu tema</sub></td></tr>
+</table>
 
 ## Doğrulama durumu (2026-12-05)
 ~2.200 Python testi ve 95 arayüz testi geçiyor; `docker compose up --build` boş durumdan 2 dakikadan kısa sürede
@@ -69,6 +80,8 @@ docker compose up --build
 | http://localhost:16686 | Jaeger izleri |
 | http://localhost:19090 | Prometheus |
 
+Giriş sayfası **demo yönetici bilgileriyle dolu açılır** (`admin@finflow.local`) – yalnızca *Giriş yap*'a basın
+ya da tek tıkla başka bir demo rol seçin (kapatmak için `FRONTEND_DEMO_LOGIN=false`).
 Demo girişleri (parola = `DEMO_USER_PASSWORD`, varsayılan `Demo!Pass2026`): müşteriler `alice@`, `bob@`,
 `carol@`, `deniz@`, `emre@finflow.local`; personel `admin@`, `operator@`, `analyst@`, `auditor@finflow.local`.
 

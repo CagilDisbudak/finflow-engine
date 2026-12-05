@@ -1,4 +1,8 @@
-# FinFlow – Distributed Banking & Payment Engine
+<p align="center">
+  <img src="docs/assets/logo.svg" width="88" alt="FinFlow logo">
+</p>
+
+<h1 align="center">FinFlow – Distributed Banking &amp; Payment Engine</h1>
 
 > 🇹🇷 Türkçe için: [README.tr.md](README.tr.md)
 
@@ -114,14 +118,16 @@ erDiagram
   FRAUD_ASSESSMENT ||--o| FRAUD_ALERT : raises
 ```
 
-## Screenshots
-| | |
-|---|---|
-| ![Dashboard](docs/screenshots/01-dashboard.jpg) Staff dashboard – all metrics from the reporting service | ![Lifecycle](docs/screenshots/02-payment-lifecycle.jpg) Payment lifecycle: state path incl. reversal + saga swim-lanes |
-| ![Ledger](docs/screenshots/04-ledger-explorer.jpg) Ledger explorer with live trial balance | ![Fraud review](docs/screenshots/05-fraud-review.jpg) Manual fraud review with rule hits (EN/TR) |
-| ![Health](docs/screenshots/06-service-health.jpg) Service health, circuit breakers, outbox, consumer lag | ![Simulation](docs/screenshots/08-failure-simulation.jpg) Failure simulation lab (11 scenarios) |
-| ![Events](docs/screenshots/07-kafka-events.jpg) Kafka event explorer incl. DLQ topics | ![Reconciliation](docs/screenshots/09-reconciliation.jpg) Reconciliation reports |
-| ![TR customer](docs/screenshots/11-customer-dashboard-tr-light.jpg) Customer dashboard – Turkish, light mode | ![TR transfer](docs/screenshots/13-transfer-completed-tr.jpg) Completed transfer with full status timeline |
+## Product tour
+Recorded against the running `docker compose` stack with the seeded synthetic data.
+
+<table>
+<tr><td width="50%"><img src="docs/gifs/01-login-dashboard.gif" alt="One-click demo sign-in (admin pre-filled) → platform overview"><br><sub>One-click demo sign-in (admin pre-filled) → platform overview</sub></td><td width="50%"><img src="docs/gifs/02-transfer-flow.gif" alt="Customer transfer: idempotent submit → live lifecycle until COMPLETED"><br><sub>Customer transfer: idempotent submit → live lifecycle until COMPLETED</sub></td></tr>
+<tr><td width="50%"><img src="docs/gifs/03-payment-lifecycle.gif" alt="Payment lifecycle: state machine path, reversal and saga swim-lanes"><br><sub>Payment lifecycle: state machine path, reversal and saga swim-lanes</sub></td><td width="50%"><img src="docs/gifs/04-ledger-explorer.gif" alt="Double-entry ledger explorer with live trial balance"><br><sub>Double-entry ledger explorer with live trial balance</sub></td></tr>
+<tr><td width="50%"><img src="docs/gifs/05-fraud-review.gif" alt="Fraud monitoring → manual review with explainable rule hits"><br><sub>Fraud monitoring → manual review with explainable rule hits</sub></td><td width="50%"><img src="docs/gifs/06-service-health.gif" alt="Service health: circuit breakers, outbox backlog, consumer lag"><br><sub>Service health: circuit breakers, outbox backlog, consumer lag</sub></td></tr>
+<tr><td width="50%"><img src="docs/gifs/07-kafka-events.gif" alt="Kafka event explorer incl. DLQ topics and raw envelopes"><br><sub>Kafka event explorer incl. DLQ topics and raw envelopes</sub></td><td width="50%"><img src="docs/gifs/08-failure-simulation.gif" alt="Failure lab: duplicate request after timeout → verified, no double charge (2× speed)"><br><sub>Failure lab: duplicate request after timeout → verified, no double charge (2× speed)</sub></td></tr>
+<tr><td width="50%"><img src="docs/gifs/09-reconciliation.gif" alt="Reconciliation: accounts vs. ledger vs. payments vs. sagas"><br><sub>Reconciliation: accounts vs. ledger vs. payments vs. sagas</sub></td><td width="50%"><img src="docs/gifs/10-turkish-dark-mode.gif" alt="Full Turkish UI and dark mode"><br><sub>Full Turkish UI and dark mode</sub></td></tr>
+</table>
 
 ## Verification status (2026-12-05)
 | Check | Result |
@@ -147,6 +153,8 @@ docker compose up --build
 | http://localhost:16686 | Jaeger traces |
 | http://localhost:19090 | Prometheus |
 
+The login page opens **pre-filled with the demo admin** (`admin@finflow.local`) – just press *Sign in*, or pick
+another demo role with one click (set `FRONTEND_DEMO_LOGIN=false` to disable).
 Demo logins (password = `DEMO_USER_PASSWORD`, default `Demo!Pass2026`):
 customers `alice@`, `bob@`, `carol@`, `deniz@`, `emre@finflow.local`; staff `admin@`, `operator@`, `analyst@`,
 `auditor@finflow.local`. The `seed` container creates synthetic customers, accounts, payments and fraud scenarios

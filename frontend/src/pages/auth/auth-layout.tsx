@@ -1,6 +1,7 @@
 import { BookOpen, Check, GitBranch, ShieldCheck } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Wordmark } from '@/components/layout/brand'
 import { EduBanner } from '@/components/layout/edu-banner'
 import { LanguageSwitcher } from '@/components/layout/language-switcher'
 import { ThemeToggle } from '@/components/layout/theme-toggle'
@@ -60,9 +61,11 @@ export function AuthLayout({ children }: { children: ReactNode }) {
             className="pointer-events-none absolute inset-0 opacity-[0.5] [background-image:linear-gradient(to_right,oklch(0.53_0.23_287/0.08)_1px,transparent_1px),linear-gradient(to_bottom,oklch(0.53_0.23_287/0.08)_1px,transparent_1px)] [background-size:32px_32px] [mask-image:radial-gradient(ellipse_at_center,black_40%,transparent_80%)]"
           />
           <div className="relative flex items-center gap-3">
-            <img src="/favicon.svg" alt="" className="size-10 rounded-[11px]" />
+            <img src="/favicon.svg" alt="" className="size-11 drop-shadow-[0_8px_18px_rgba(91,63,240,0.35)]" />
             <div>
-              <p className="text-lg font-semibold tracking-tight">FinFlow</p>
+              <p className="text-lg">
+                <Wordmark />
+              </p>
               <p className="text-sm text-muted-foreground">{t('app.tagline')}</p>
             </div>
           </div>
@@ -90,8 +93,8 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         <section className="flex flex-col">
           <div className="flex items-center justify-between gap-1 p-4 sm:p-6">
             <div className="flex items-center gap-2.5 lg:invisible">
-              <img src="/favicon.svg" alt="" className="size-8 rounded-[9px]" />
-              <span className="font-semibold tracking-tight">FinFlow</span>
+              <img src="/favicon.svg" alt="" className="size-8" />
+              <Wordmark />
             </div>
             <div className="flex gap-1">
               <LanguageSwitcher />
