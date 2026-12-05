@@ -26,7 +26,9 @@
     "openMenu": "Gezinme menüsünü aç",
     "newTransfer": "Yeni transfer",
     "breadcrumb": "Konum",
-    "simulation": "Simülasyon"
+    "simulation": "Simülasyon",
+    "search": "Ara veya git…",
+    "more": "Daha fazla"
   },
   "nav": {
     "main": "Ana gezinme",
@@ -50,7 +52,23 @@
     "health": "Servis sağlığı",
     "audit": "Denetim kayıtları",
     "adminSettings": "Yönetici ayarları",
-    "simulations": "Hata simülasyonu"
+    "simulations": "Hata simülasyonu",
+    "short": {
+      "dashboard": "Genel",
+      "accounts": "Hesaplar",
+      "wallets": "Cüzdanlar",
+      "transfer": "Transfer",
+      "transactions": "Geçmiş",
+      "lifecycle": "Döngü",
+      "ledger": "Defter",
+      "fraud": "Risk",
+      "reconciliation": "Mutabakat",
+      "events": "Olaylar",
+      "health": "Sağlık",
+      "audit": "Denetim",
+      "adminSettings": "Ayarlar",
+      "simulations": "Kaos lab"
+    }
   },
   "roles": {
     "CUSTOMER": "Müşteri",
@@ -268,7 +286,20 @@
     "kafkaLag": "Kafka tüketici gecikmesi",
     "totalLag": "Toplam gecikme: {{count}}",
     "flaggedNotice": "Bu aralıkta işaretlenen işlemler: {{count}}.",
-    "eventualConsistency": "Göstergeler Kafka projeksiyonlarından üretilir ve nihai (eventual) tutarlıdır."
+    "eventualConsistency": "Göstergeler Kafka projeksiyonlarından üretilir ve nihai (eventual) tutarlıdır.",
+    "flow": {
+      "title": "Hareketteki para",
+      "subtitle": "Bu aralıktaki ödemelerin servisler arasındaki yolculuğu",
+      "initiated": "Başlatıldı",
+      "flagged": "İncelemeye düştü",
+      "inFlight": "Yolda",
+      "settled": "Kesinleşti",
+      "failed": "Başarısız / telafi edildi",
+      "activeSagas": "{{count}} aktif saga",
+      "ofTotal": "Tümünün {{pct}}",
+      "speed": "Hız",
+      "lag": "Kafka gecikmesi: {{count}}"
+    }
   },
   "reports": {
     "title": "Raporlar",
@@ -1046,5 +1077,18 @@
       "FAILED": "Başarısız",
       "READ": "Okundu"
     }
+  },
+  "palette": {
+    "title": "Komut paleti",
+    "placeholder": "Sayfa ve işlem ara…",
+    "pages": "Sayfalar",
+    "actions": "İşlemler",
+    "empty": "“{{q}}” ile eşleşen bir şey yok.",
+    "navigate": "gezin",
+    "open": "aç",
+    "close": "kapat",
+    "toggleTheme": "Açık / koyu temaya geç",
+    "switchLanguage": "Switch to English",
+    "logout": "Çıkış yap"
   }
 }

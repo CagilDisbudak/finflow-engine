@@ -8,19 +8,13 @@
 import { useQuery } from '@tanstack/react-query'
 import {
   Activity,
-  AlertTriangle,
   ArrowLeftRight,
-  CheckCircle2,
   Clock,
   Gauge,
-  Hourglass,
-  Layers,
   LayoutDashboard,
   Percent,
   RadioTower,
-  ShieldAlert,
   Wallet,
-  XCircle,
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -34,6 +28,7 @@ import type { DashboardMetrics, TimeseriesPoint } from '@/api/types'
 import { RISK_LEVELS, SAGA_STATUSES } from '@/api/types'
 import { CategoryBarChart, OutcomeChart, RiskDistributionChart, VolumeChart } from '@/components/charts/charts'
 import { ChartCard } from '@/components/charts/chart-card'
+import { FlowMap } from '@/components/dashboard/flow-map'
 import { DownloadButtons } from '@/components/common/download-buttons'
 import { MoneyText } from '@/components/common/money'
 import { PageHeader } from '@/components/common/page-header'
@@ -54,35 +49,8 @@ const WINDOWS = ['1h', '24h', '7d', '30d'] as const
 type Window = (typeof WINDOWS)[number]
 const BUCKETS: Record<Window, string> = { '1h': '5m', '24h': '1h', '7d': '6h', '30d': '1d' }
 
-function StatCell({ label, value, hint, icon, tone }: { label: string; value: ReactNode; hint?: string; icon: ReactNode; tone?: 'good' | 'bad' | 'warn' }) {
-  return (
-    <div className="flex flex-col bg-card px-5 py-4" title={hint ? `${label} – ${hint}` : undefined}>
-      <p className="flex items-start gap-2 text-[13px] leading-snug font-medium text-muted-foreground">
-        <span
-          className={cn(
-            'mt-0.5 [&_svg]:size-3.5',
-            tone === 'good' && 'text-emerald-600 dark:text-emerald-400',
-            tone === 'bad' && 'text-red-600 dark:text-red-400',
-            tone === 'warn' && 'text-amber-600 dark:text-amber-400',
-            !tone && 'text-primary',
-          )}
-          aria-hidden
-        >
-          {icon}
-        </span>
-        <span>
-          {label}
-          {hint ? <span className="sr-only"> ({hint})</span> : null}
-        </span>
-      </p>
-      <div className="tabular mt-auto pt-2 text-xl font-semibold tracking-tight">{value}</div>
-    </div>
-  )
-}
-
 function KpiGrid({ m, staff }: { m: DashboardMetrics; staff: boolean }) {
   const { t, i18n } = useTranslation()
-  const { user } = useAuth()
   const lang = i18n.language
   const total = m.successful_transactions + m.failed_transactions + m.pending_transactions
   const rate = m.success_rate ?? 0
@@ -117,7 +85,7 @@ function KpiGrid({ m, staff }: { m: DashboardMetrics; staff: boolean }) {
               <Percent />
             </span>
           </div>
-          <p className="tabular mt-3 text-3xl font-semibold tracking-tight">{formatPercent(m.success_rate, lang)}</p>
+          <p className="tabular font-display mt-3 text-3xl font-semibold tracking-tight">{formatPercent(m.success_rate, lang)}</p>
           <div className="mt-4 flex h-2 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
             {total > 0 ? (
               <>
@@ -135,37 +103,28 @@ function KpiGrid({ m, staff }: { m: DashboardMetrics; staff: boolean }) {
         </Card>
         <Card className="gap-0 px-6 py-5">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[13px] font-medium text-muted-foreground">{t('dashboard.kpi.flagged')}</p>
-            <span
-              className={cn(
-                'flex size-8 items-center justify-center rounded-lg [&_svg]:size-4',
-                m.flagged_transactions > 0 ? 'bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400' : 'bg-primary-soft text-primary',
-              )}
-              aria-hidden
-            >
-              <ShieldAlert />
+            <p className="text-[13px] font-medium text-muted-foreground">{t('dashboard.flow.speed')}</p>
+            <span className="flex size-8 items-center justify-center rounded-lg bg-flow-soft text-flow [&_svg]:size-4" aria-hidden>
+              <Gauge />
             </span>
           </div>
-          <p className="tabular mt-3 text-3xl font-semibold tracking-tight">{formatNumber(m.flagged_transactions, lang)}</p>
-          {staff && m.flagged_transactions > 0 && can(user?.role, 'readFraud') ? (
-            <Link to="/fraud" className="mt-auto inline-flex items-center gap-1 pt-4 text-sm font-medium text-primary hover:underline">
-              <AlertTriangle className="size-3.5" aria-hidden /> {t('nav.fraud')}
-            </Link>
-          ) : null}
+          <p className="tabular font-display mt-3 text-3xl font-semibold tracking-tight">{formatDuration(m.avg_processing_latency_ms, lang)}</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {t('dashboard.kpi.avgLatency')} · {t('dashboard.kpi.avgLatencyHint')}
+          </p>
+          <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1 pt-4 text-xs">
+            <span className="inline-flex items-center gap-1.5">
+              <Clock className="size-3.5 text-muted-foreground" aria-hidden />
+              <span className="tabular font-semibold">{formatNumber(m.transactions_per_second, lang, 3)}</span> TPS
+            </span>
+            {staff ? (
+              <span className={cn('inline-flex items-center gap-1.5', (m.kafka_consumer_lag ?? 0) > 0 && 'text-amber-700 dark:text-amber-400')}>
+                <RadioTower className="size-3.5" aria-hidden />
+                {t('dashboard.flow.lag', { count: m.kafka_consumer_lag ?? 0 })}
+              </span>
+            ) : null}
+          </div>
         </Card>
-      </div>
-      <div className={cn('grid gap-px overflow-hidden rounded-xl border bg-border shadow-card sm:grid-cols-2 lg:grid-cols-5', staff && 'xl:grid-cols-7')}>
-        <StatCell label={t('dashboard.kpi.successful')} icon={<CheckCircle2 />} tone="good" value={formatNumber(m.successful_transactions, lang)} />
-        <StatCell label={t('dashboard.kpi.failed')} icon={<XCircle />} tone="bad" value={formatNumber(m.failed_transactions, lang)} />
-        <StatCell label={t('dashboard.kpi.pending')} icon={<Hourglass />} tone="warn" value={formatNumber(m.pending_transactions, lang)} />
-        <StatCell label={t('dashboard.kpi.avgLatency')} icon={<Clock />} value={formatDuration(m.avg_processing_latency_ms, lang)} hint={t('dashboard.kpi.avgLatencyHint')} />
-        <StatCell label={t('dashboard.kpi.tps')} icon={<Gauge />} value={formatNumber(m.transactions_per_second, lang, 3)} hint={t('dashboard.kpi.tpsHint')} />
-        {staff ? (
-          <>
-            <StatCell label={t('dashboard.kpi.kafkaLag')} icon={<RadioTower />} tone={(m.kafka_consumer_lag ?? 0) > 0 ? 'warn' : 'good'} value={formatNumber(m.kafka_consumer_lag, lang)} hint={t('dashboard.kpi.kafkaLagHint')} />
-            <StatCell label={t('dashboard.kpi.activeSagas')} icon={<Layers />} value={formatNumber(m.active_sagas, lang)} />
-          </>
-        ) : null}
       </div>
     </div>
   )
@@ -509,7 +468,10 @@ export default function DashboardPage() {
       ) : metrics.isError ? (
         <ErrorState error={metrics.error} onRetry={() => void metrics.refetch()} />
       ) : (
-        <KpiGrid m={metrics.data} staff={staff} />
+        <div className="space-y-4">
+          <FlowMap m={metrics.data} staff={staff} canFraud={can(user?.role, 'readFraud')} />
+          <KpiGrid m={metrics.data} staff={staff} />
+        </div>
       )}
       <Charts window={window} metrics={metrics.data} />
       {staff ? <StaffPanels /> : <CustomerPanels />}

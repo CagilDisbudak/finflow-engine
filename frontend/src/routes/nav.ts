@@ -96,3 +96,6 @@ export function navMatch(pathname: string): { section: NavSection; item: NavItem
   }
   return best
 }
+
+/** i18n key of the short label shown under rail icons. / Ray ikonlarının kısa etiketi. */
+export const shortKey = (item: NavItem) => `nav.short.${item.labelKey.split('.')[1]}`

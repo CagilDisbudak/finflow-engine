@@ -53,7 +53,7 @@ export function SearchInput({ value, onChange, placeholder, label }: { value: st
   return (
     <FilterField label={label ?? t('common.search')} htmlFor={id}>
       <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+        <Search className="pointer-events-none absolute z-10 top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
         <Input id={id} value={local} onChange={(e) => setLocal(e.target.value)} placeholder={placeholder ?? t('common.searchPlaceholder')} className="w-56 pl-8" />
       </div>
     </FilterField>

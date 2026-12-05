@@ -26,7 +26,9 @@
     "openMenu": "Open navigation menu",
     "newTransfer": "New transfer",
     "breadcrumb": "Breadcrumb",
-    "simulation": "Simulation"
+    "simulation": "Simulation",
+    "search": "Search or jump to…",
+    "more": "More"
   },
   "nav": {
     "main": "Main navigation",
@@ -50,7 +52,23 @@
     "health": "Service health",
     "audit": "Audit logs",
     "adminSettings": "Admin settings",
-    "simulations": "Failure simulation"
+    "simulations": "Failure simulation",
+    "short": {
+      "dashboard": "Home",
+      "accounts": "Accounts",
+      "wallets": "Wallets",
+      "transfer": "Transfer",
+      "transactions": "History",
+      "lifecycle": "Lifecycle",
+      "ledger": "Ledger",
+      "fraud": "Fraud",
+      "reconciliation": "Reconcile",
+      "events": "Events",
+      "health": "Health",
+      "audit": "Audit",
+      "adminSettings": "Settings",
+      "simulations": "Chaos lab"
+    }
   },
   "roles": {
     "CUSTOMER": "Customer",
@@ -268,7 +286,20 @@
     "kafkaLag": "Kafka consumer lag",
     "totalLag": "Total lag: {{count}}",
     "flaggedNotice": "Flagged transactions in this window: {{count}}.",
-    "eventualConsistency": "Dashboards are built from Kafka projections and are eventually consistent."
+    "eventualConsistency": "Dashboards are built from Kafka projections and are eventually consistent.",
+    "flow": {
+      "title": "Money in motion",
+      "subtitle": "How payments in this window travelled through the services",
+      "initiated": "Initiated",
+      "flagged": "Flagged for review",
+      "inFlight": "In flight",
+      "settled": "Settled",
+      "failed": "Failed or compensated",
+      "activeSagas": "{{count}} active sagas",
+      "ofTotal": "{{pct}} of all",
+      "speed": "Speed",
+      "lag": "Kafka lag: {{count}}"
+    }
   },
   "reports": {
     "title": "Reports",
@@ -1046,5 +1077,18 @@
       "FAILED": "Failed",
       "READ": "Read"
     }
+  },
+  "palette": {
+    "title": "Command palette",
+    "placeholder": "Search pages and actions…",
+    "pages": "Pages",
+    "actions": "Actions",
+    "empty": "Nothing matches “{{q}}”.",
+    "navigate": "navigate",
+    "open": "open",
+    "close": "close",
+    "toggleTheme": "Switch light / dark theme",
+    "switchLanguage": "Türkçe’ye geç",
+    "logout": "Sign out"
   }
 }
