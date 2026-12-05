@@ -100,7 +100,7 @@ function Coins({ path, color, count, dur, reduced }: { path: string; color: stri
           <circle r="7" fill={color} opacity="0.28" />
           <circle r="4.5" fill={color} />
           <circle r="1.8" fill="white" opacity="0.95" />
-          <animateMotion dur={`${dur}s`} repeatCount="indefinite" path={path} begin={`${(-i * dur) / count}s`} calcMode="spline" keyTimes="0;1" keySplines="0.45 0 0.55 1" />
+          <animateMotion dur={`${dur}s`} repeatCount="indefinite" path={path} begin={`${(-i * dur) / count}s`} calcMode="spline" keyTimes="0;1" keyPoints="0;1" keySplines="0.45 0 0.55 1" />
           <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.12;0.85;1" dur={`${dur}s`} repeatCount="indefinite" begin={`${(-i * dur) / count}s`} />
         </g>
       ))}
@@ -133,27 +133,29 @@ export function FlowMap({ m, staff, canFraud }: { m: DashboardMetrics; staff: bo
   let height: number
   if (vertical) {
     const step = 150
-    pts = stages.map((_, i) => ({ x: 48, y: 48 + i * step }))
-    fp = { x: Math.max(width - 52, 230), y: pts[1].y + step * 0.95 }
-    height = pts[3].y + 110
+    pts = stages.map((_, i) => ({ x: 72, y: 48 + i * step }))
+    fp = { x: 72, y: pts[3]!.y + step }
+    height = fp.y + 70
   } else {
     const pad = Math.max(90, width * 0.08)
     const gap = (width - pad * 2) / 3
     pts = stages.map((_, i) => ({ x: pad + i * gap, y: 92 }))
-    fp = { x: pts[2].x + gap * 0.5, y: 300 }
-    height = 372
+    fp = { x: pts[2]!.x + gap * 0.5, y: 340 }
+    height = 410
   }
   const segs = pts.slice(0, -1).map((a, i) => {
-    const b = pts[i + 1]
+    const b = pts[i + 1]!
     const from = vertical ? { x: a.x, y: a.y + R + 6 } : { x: a.x + R + 10, y: a.y }
     const to = vertical ? { x: b.x, y: b.y - R - 6 } : { x: b.x - R - 10, y: b.y }
-    return { d: wave(from, to, vertical, vertical ? 26 : 30), from, to, c1: C[stages[i].color], c2: C[stages[i + 1].color] }
+    return { d: wave(from, to, vertical, vertical ? 26 : 30), from, to, c1: C[stages[i]!.color], c2: C[stages[i + 1]!.color] }
   })
-  const branchFrom = vertical ? { x: pts[1].x + R + 6, y: pts[1].y } : { x: pts[1].x, y: pts[1].y + R + 8 }
-  const branchTo = vertical ? { x: fp.x, y: fp.y - 28 - 6 } : { x: fp.x - 28 - 8, y: fp.y }
+  const p1 = pts[1]!
+  const gutter = 18
+  const branchFrom = vertical ? { x: p1.x - R - 4, y: p1.y } : { x: p1.x, y: p1.y + R + 122 }
+  const branchTo = vertical ? { x: fp.x - 28 - 6, y: fp.y } : { x: fp.x - 28 - 8, y: fp.y }
   const branch = vertical
-    ? `M ${branchFrom.x} ${branchFrom.y} C ${branchFrom.x + 90} ${branchFrom.y}, ${branchTo.x} ${branchTo.y - 70}, ${branchTo.x} ${branchTo.y}`
-    : `M ${branchFrom.x} ${branchFrom.y} C ${branchFrom.x} ${branchFrom.y + 120}, ${branchTo.x - 160} ${branchTo.y}, ${branchTo.x} ${branchTo.y}`
+    ? `M ${branchFrom.x} ${branchFrom.y} C ${gutter} ${branchFrom.y}, ${gutter} ${branchFrom.y + 30}, ${gutter} ${branchFrom.y + 80} L ${gutter} ${branchTo.y - 80} C ${gutter} ${branchTo.y - 30}, ${gutter} ${branchTo.y}, ${branchTo.x} ${branchTo.y}`
+    : `M ${branchFrom.x} ${branchFrom.y} C ${branchFrom.x} ${branchFrom.y + 70}, ${branchTo.x - 180} ${branchTo.y}, ${branchTo.x} ${branchTo.y}`
   const coinCount = (v: number) => (v <= 0 ? 0 : Math.min(4, 1 + Math.round(Math.log2(1 + v))))
 
   return (
@@ -176,7 +178,7 @@ export function FlowMap({ m, staff, canFraud }: { m: DashboardMetrics; staff: bo
         ) : null}
       </div>
 
-      <div ref={ref} className="relative mt-2 w-full" style={{ height: width ? height : 372 }}>
+      <div ref={ref} className="relative mt-2 w-full" style={{ height: width ? height : 410 }}>
         {width > 0 ? (
           <>
             <svg className="absolute inset-0 overflow-visible" width={width} height={height} aria-hidden>
@@ -197,16 +199,18 @@ export function FlowMap({ m, staff, canFraud }: { m: DashboardMetrics; staff: bo
                   <path d={s.d} fill="none" stroke={`url(#${uid}-g${i})`} strokeOpacity="0.16" strokeWidth="14" strokeLinecap="round" />
                   <path d={s.d} fill="none" stroke={`url(#${uid}-g${i})`} strokeWidth="2.5" strokeLinecap="round" />
                   <path d={s.d} fill="none" stroke={`url(#${uid}-g${i})`} strokeWidth="2.5" strokeLinecap="round" strokeDasharray="2 10" className="ff-flow-line" strokeOpacity="0.9" />
-                  <Coins path={s.d} color={s.c2} count={coinCount(stages[i + 1].value || stages[i].value)} dur={2.8} reduced={reduced} />
+                  <Coins path={s.d} color={s.c2} count={coinCount(stages[i + 1]!.value || stages[i]!.value)} dur={2.8} reduced={reduced} />
                 </g>
               ))}
               <path d={branch} fill="none" stroke={`url(#${uid}-gb)`} strokeOpacity="0.14" strokeWidth="12" strokeLinecap="round" />
               <path d={branch} fill="none" stroke={`url(#${uid}-gb)`} strokeWidth="2" strokeLinecap="round" strokeDasharray="5 7" className="ff-flow-line" />
+              <circle cx={branchFrom.x} cy={branchFrom.y} r="4" fill={C.warn} />
+              <circle cx={branchFrom.x} cy={branchFrom.y} r="8" fill={C.warn} opacity="0.2" />
               <Coins path={branch} color={C.bad} count={Math.min(3, coinCount(failed.value))} dur={3.6} reduced={reduced} />
             </svg>
 
             {stages.map((s, i) => {
-              const p = pts[i]
+              const p = pts[i]!
               const inner = (
                 <>
                   <Orb color={s.color} icon={s.icon} size={ORB} />
@@ -232,12 +236,12 @@ export function FlowMap({ m, staff, canFraud }: { m: DashboardMetrics; staff: bo
 
             <Link
               to={failed.to!}
-              className={cn('absolute flex items-center gap-3 rounded-3xl p-1.5 transition-transform duration-300 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none', vertical ? 'flex-col' : 'flex-row')}
-              style={vertical ? { left: fp.x - 34, top: fp.y - 34, width: 68 } : { left: fp.x - 34, top: fp.y - 34 }}
+              className={cn('absolute flex flex-row items-center rounded-3xl p-1.5 transition-transform duration-300 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none', vertical ? 'gap-4' : 'gap-3')}
+              style={{ left: fp.x - 34, top: fp.y - 34 }}
               aria-label={`${failed.value} ${failed.label}`}
             >
               <Orb color="bad" icon={Undo2} size={56} />
-              <div className={vertical ? 'w-24 -translate-x-[14px] text-center' : 'text-left'}>
+              <div className="text-left">
                 <CountUp value={failed.value} lang={lang} className="block font-display text-2xl leading-none font-semibold tracking-tight" />
                 <p className="mt-1 text-xs leading-snug text-foreground/75">{failed.label}</p>
                 <p className="tabular text-[11px] text-muted-foreground">{t('dashboard.flow.ofTotal', { pct: formatPercent(total > 0 ? failed.value / total : 0, lang) })}</p>

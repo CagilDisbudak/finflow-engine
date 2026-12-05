@@ -29,6 +29,9 @@ import { RISK_LEVELS, SAGA_STATUSES } from '@/api/types'
 import { CategoryBarChart, OutcomeChart, RiskDistributionChart, VolumeChart } from '@/components/charts/charts'
 import { ChartCard } from '@/components/charts/chart-card'
 import { FlowMap } from '@/components/dashboard/flow-map'
+import { PaymentTicker } from '@/components/dashboard/payment-ticker'
+import { useCountUp } from '@/hooks/use-motion'
+import { amountToChartNumber, formatMoney } from '@/lib/money'
 import { DownloadButtons } from '@/components/common/download-buttons'
 import { MoneyText } from '@/components/common/money'
 import { PageHeader } from '@/components/common/page-header'
@@ -49,6 +52,18 @@ const WINDOWS = ['1h', '24h', '7d', '30d'] as const
 type Window = (typeof WINDOWS)[number]
 const BUCKETS: Record<Window, string> = { '1h': '5m', '24h': '1h', '7d': '6h', '30d': '1d' }
 
+function CountMoney({ amount, currency, className }: { amount: string; currency: string; className?: string }) {
+  const { i18n } = useTranslation()
+  const v = useCountUp(amountToChartNumber(amount))
+  return <span className={cn('tabular whitespace-nowrap', className)}>{formatMoney(v.toFixed(2), currency, i18n.language)}</span>
+}
+
+function CountPercent({ ratio, className }: { ratio: number | null; className?: string }) {
+  const { i18n } = useTranslation()
+  const v = useCountUp(ratio ?? 0)
+  return <span className={className}>{ratio === null ? '—' : formatPercent(v, i18n.language)}</span>
+}
+
 function KpiGrid({ m, staff }: { m: DashboardMetrics; staff: boolean }) {
   const { t, i18n } = useTranslation()
   const lang = i18n.language
@@ -60,7 +75,7 @@ function KpiGrid({ m, staff }: { m: DashboardMetrics; staff: boolean }) {
         <Card className="gap-0 px-6 py-5 lg:col-span-2">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[13px] font-medium text-muted-foreground">{t('dashboard.kpi.totalVolume')}</p>
-            <span className="flex size-8 items-center justify-center rounded-lg bg-primary-soft text-primary [&_svg]:size-4" aria-hidden>
+            <span className="flex size-8 items-center justify-center rounded-lg bg-brand/12 text-brand [&_svg]:size-4" aria-hidden>
               <Wallet />
             </span>
           </div>
@@ -71,7 +86,7 @@ function KpiGrid({ m, staff }: { m: DashboardMetrics; staff: boolean }) {
               {m.total_volume.map((v) => (
                 <div key={v.currency} className="min-w-0">
                   <p className="text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">{v.currency}</p>
-                  <MoneyText amount={v.amount} currency={v.currency} className={cn('block font-semibold tracking-tight', m.total_volume.length > 2 ? 'text-xl' : m.total_volume.length > 1 ? 'text-2xl' : 'text-3xl')} />
+                  <CountMoney amount={v.amount} currency={v.currency} className={cn('block font-display font-semibold tracking-tight', m.total_volume.length > 2 ? 'text-xl' : m.total_volume.length > 1 ? 'text-2xl' : 'text-3xl')} />
                 </div>
               ))}
             </div>
@@ -81,11 +96,11 @@ function KpiGrid({ m, staff }: { m: DashboardMetrics; staff: boolean }) {
         <Card className="gap-0 px-6 py-5">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[13px] font-medium text-muted-foreground">{t('dashboard.kpi.successRate')}</p>
-            <span className="flex size-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400 [&_svg]:size-4" aria-hidden>
+            <span className="flex size-8 items-center justify-center rounded-lg bg-good/12 text-good [&_svg]:size-4" aria-hidden>
               <Percent />
             </span>
           </div>
-          <p className="tabular font-display mt-3 text-3xl font-semibold tracking-tight">{formatPercent(m.success_rate, lang)}</p>
+          <CountPercent ratio={m.success_rate} className="tabular mt-3 block font-display text-3xl font-semibold tracking-tight" />
           <div className="mt-4 flex h-2 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
             {total > 0 ? (
               <>
@@ -104,7 +119,7 @@ function KpiGrid({ m, staff }: { m: DashboardMetrics; staff: boolean }) {
         <Card className="gap-0 px-6 py-5">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[13px] font-medium text-muted-foreground">{t('dashboard.flow.speed')}</p>
-            <span className="flex size-8 items-center justify-center rounded-lg bg-flow-soft text-flow [&_svg]:size-4" aria-hidden>
+            <span className="flex size-8 items-center justify-center rounded-lg bg-flow/12 text-flow [&_svg]:size-4" aria-hidden>
               <Gauge />
             </span>
           </div>
@@ -118,7 +133,7 @@ function KpiGrid({ m, staff }: { m: DashboardMetrics; staff: boolean }) {
               <span className="tabular font-semibold">{formatNumber(m.transactions_per_second, lang, 3)}</span> TPS
             </span>
             {staff ? (
-              <span className={cn('inline-flex items-center gap-1.5', (m.kafka_consumer_lag ?? 0) > 0 && 'text-amber-700 dark:text-amber-400')}>
+              <span className={cn('inline-flex items-center gap-1.5', (m.kafka_consumer_lag ?? 0) > 0 && 'text-warn')}>
                 <RadioTower className="size-3.5" aria-hidden />
                 {t('dashboard.flow.lag', { count: m.kafka_consumer_lag ?? 0 })}
               </span>
@@ -470,6 +485,7 @@ export default function DashboardPage() {
       ) : (
         <div className="space-y-4">
           <FlowMap m={metrics.data} staff={staff} canFraud={can(user?.role, 'readFraud')} />
+          <PaymentTicker />
           <KpiGrid m={metrics.data} staff={staff} />
         </div>
       )}

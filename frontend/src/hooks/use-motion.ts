@@ -20,7 +20,9 @@ export function useElementSize<T extends HTMLElement>(): [RefObject<T | null>, {
   useEffect(() => {
     const el = ref.current
     if (!el || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(([entry]) => {
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0]
+      if (!entry) return
       const { width, height } = entry.contentRect
       setSize((s) => (Math.abs(s.width - width) < 0.5 && Math.abs(s.height - height) < 0.5 ? s : { width, height }))
     })

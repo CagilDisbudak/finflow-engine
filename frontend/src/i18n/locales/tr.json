@@ -307,7 +307,8 @@
       "activeSagas": "{{count}} aktif saga",
       "ofTotal": "Tümünün {{pct}}",
       "speed": "Hız",
-      "lag": "Kafka gecikmesi: {{count}}"
+      "lag": "Kafka gecikmesi: {{count}}",
+      "live": "Canlı"
     }
   },
   "reports": {

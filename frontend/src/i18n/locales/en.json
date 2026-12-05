@@ -307,7 +307,8 @@
       "activeSagas": "{{count}} active sagas",
       "ofTotal": "{{pct}} of all",
       "speed": "Speed",
-      "lag": "Kafka lag: {{count}}"
+      "lag": "Kafka lag: {{count}}",
+      "live": "Live"
     }
   },
   "reports": {
