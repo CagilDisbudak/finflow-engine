@@ -10,14 +10,14 @@ export type Tone = 'neutral' | 'info' | 'progress' | 'violet' | 'indigo' | 'succ
 export const TONE_CLASSES: Record<Tone, string> = {
   neutral: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700',
   info: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-900',
-  progress: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-900',
+  progress: 'bg-cyan-50 text-cyan-800 border-cyan-200 dark:bg-cyan-950/60 dark:text-cyan-300 dark:border-cyan-900',
   violet: 'bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950/60 dark:text-violet-300 dark:border-violet-900',
   indigo: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-900',
   success: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-900',
   teal: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-900',
   warning: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900',
   serious: 'bg-orange-50 text-orange-800 border-orange-200 dark:bg-orange-950/60 dark:text-orange-300 dark:border-orange-900',
-  danger: 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/60 dark:text-red-300 dark:border-red-900',
+  danger: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-900',
   muted: 'bg-zinc-100 text-zinc-600 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700',
 }
 
@@ -25,14 +25,14 @@ export const TONE_CLASSES: Record<Tone, string> = {
 export const TONE_DOT: Record<Tone, string> = {
   neutral: 'bg-slate-400',
   info: 'bg-sky-500',
-  progress: 'bg-blue-500',
+  progress: 'bg-cyan-500',
   violet: 'bg-violet-500',
   indigo: 'bg-indigo-500',
   success: 'bg-emerald-500',
   teal: 'bg-teal-500',
   warning: 'bg-amber-500',
   serious: 'bg-orange-500',
-  danger: 'bg-red-500',
+  danger: 'bg-rose-500',
   muted: 'bg-zinc-400',
 }
 

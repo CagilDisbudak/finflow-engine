@@ -139,7 +139,7 @@ function ChecksGrid({ report }: { report: ReconciliationReport }) {
       {keys.map((k) => {
         const c = report.checks?.[k]
         return (
-          <div key={k} className={cn('rounded-lg border p-3', c?.status === 'FAIL' && 'border-red-300 dark:border-red-900', c?.status === 'ERROR' && 'border-orange-300 dark:border-orange-900')}>
+          <div key={k} className={cn('rounded-lg border p-3', c?.status === 'FAIL' && 'border-rose-300 dark:border-rose-900', c?.status === 'ERROR' && 'border-orange-300 dark:border-orange-900')}>
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-medium">{t(`reconciliation.checks.${k}`, { defaultValue: k })}</span>
               {c ? <StatusBadge kind="check" value={c.status} /> : <span className="text-xs text-muted-foreground">—</span>}
@@ -222,11 +222,11 @@ function ReportsList({ selected, onSelect }: { selected: string; onSelect: (id: 
                       <TableCell className="text-xs">{t(`reconciliation.reportStatus.${r.status}`, { defaultValue: r.status })}</TableCell>
                       <TableCell>
                         <span className="inline-flex items-center gap-1.5 text-xs">
-                          {failed === 0 ? <CheckCircle2 className="size-3.5 text-emerald-600" /> : <XCircle className="size-3.5 text-red-600" />}
+                          {failed === 0 ? <CheckCircle2 className="size-3.5 text-emerald-600" /> : <XCircle className="size-3.5 text-rose-600" />}
                           {t('reconciliation.checksSummary', { passed: checks.length - failed, total: checks.length })}
                         </span>
                       </TableCell>
-                      <TableCell className={cn('text-right font-semibold tabular', r.discrepancy_count > 0 && 'text-red-600 dark:text-red-400')}>{r.discrepancy_count}</TableCell>
+                      <TableCell className={cn('text-right font-semibold tabular', r.discrepancy_count > 0 && 'text-rose-600 dark:text-rose-400')}>{r.discrepancy_count}</TableCell>
                       <TableCell className="text-right">
                         <Button variant="ghost" size="sm" onClick={() => onSelect(r.id)} aria-pressed={selected === r.id}>
                           <Eye /> {t('common.view')}

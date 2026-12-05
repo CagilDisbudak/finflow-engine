@@ -271,7 +271,7 @@ export default function PaymentDetailPage() {
           <span className="flex flex-wrap items-center gap-2">
             {t(`paymentType.${p.payment_type}`)} · {p.description || t('payment.noDescription')}
             {live ? (
-              <span className="inline-flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400" aria-live="polite">
+              <span className="inline-flex items-center gap-1 text-xs text-cyan-600 dark:text-cyan-400" aria-live="polite">
                 <Radio className="size-3.5 animate-pulse" aria-hidden /> {t('payment.live', { seconds: POLL_INTERVAL_MS / 1000 })}
               </span>
             ) : null}

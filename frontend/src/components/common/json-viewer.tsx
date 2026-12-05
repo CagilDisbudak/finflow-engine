@@ -8,7 +8,7 @@ import { CopyButton } from './copy-button'
 function Primitive({ value }: { value: unknown }) {
   if (value === null) return <span className="text-zinc-500">null</span>
   if (typeof value === 'string') return <span className="break-all text-emerald-700 dark:text-emerald-400">"{value}"</span>
-  if (typeof value === 'number') return <span className="text-blue-700 dark:text-blue-400">{value}</span>
+  if (typeof value === 'number') return <span className="text-cyan-700 dark:text-cyan-400">{value}</span>
   if (typeof value === 'boolean') return <span className="text-violet-700 dark:text-violet-400">{String(value)}</span>
   return <span className="text-zinc-500">{String(value)}</span>
 }

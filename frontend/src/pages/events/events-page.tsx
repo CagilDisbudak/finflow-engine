@@ -40,7 +40,7 @@ function TopicBadge({ topic }: { topic: string }) {
     <span
       className={cn(
         'inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[11px]',
-        kind === 'dlq' && 'bg-red-500/15 text-red-700 dark:text-red-300',
+        kind === 'dlq' && 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
         kind === 'retry' && 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
         kind === 'normal' && 'bg-muted text-foreground',
       )}
@@ -159,7 +159,7 @@ function FlowView({ correlationId, onOpen, onClear }: { correlationId: string; o
                         onClick={() => onOpen(e.event_id)}
                         className={cn(
                           'grid w-full grid-cols-[120px_1fr] items-start gap-3 rounded-lg border px-3 py-2 text-left hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:grid-cols-[120px_160px_1fr]',
-                          kind === 'dlq' && 'border-red-300 dark:border-red-900',
+                          kind === 'dlq' && 'border-rose-300 dark:border-rose-900',
                           kind === 'retry' && 'border-amber-300 dark:border-amber-900',
                         )}
                       >

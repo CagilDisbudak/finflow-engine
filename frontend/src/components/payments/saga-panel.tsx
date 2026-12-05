@@ -101,7 +101,7 @@ function SagaHeader({ saga }: { saga: Saga }) {
         {t('saga.attempts')}: {saga.attempts}
       </span>
       {saga.failure_reason ? (
-        <span className="text-xs text-red-600 dark:text-red-400">
+        <span className="text-xs text-rose-600 dark:text-rose-400">
           {saga.failure_code}: {saga.failure_reason}
         </span>
       ) : null}

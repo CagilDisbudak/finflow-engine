@@ -205,7 +205,7 @@ export default function HealthPage() {
                       <TableRow key={o.service}>
                         <TableCell className="font-medium">{o.service}</TableCell>
                         <TableCell className={cn('text-right tabular', o.pending > 0 && 'text-amber-600 dark:text-amber-400')}>{formatNumber(o.pending, i18n.language)}</TableCell>
-                        <TableCell className={cn('text-right tabular', o.failed > 0 && 'font-semibold text-red-600 dark:text-red-400')}>{formatNumber(o.failed, i18n.language)}</TableCell>
+                        <TableCell className={cn('text-right tabular', o.failed > 0 && 'font-semibold text-rose-600 dark:text-rose-400')}>{formatNumber(o.failed, i18n.language)}</TableCell>
                         <TableCell className="text-right tabular">{formatNumber(o.published, i18n.language)}</TableCell>
                         <TableCell className="text-right text-xs tabular">{o.oldest_pending_age_seconds !== null ? formatDuration(o.oldest_pending_age_seconds * 1000, i18n.language) : '—'}</TableCell>
                       </TableRow>
@@ -240,7 +240,7 @@ export default function HealthPage() {
                         .map((i) => (
                           <TableRow key={`${i.group}-${i.topic}`}>
                             <TableCell className="font-mono text-xs">{i.group}</TableCell>
-                            <TableCell className={cn('font-mono text-xs', i.topic.startsWith('dlq.') && 'text-red-600 dark:text-red-400')}>{i.topic}</TableCell>
+                            <TableCell className={cn('font-mono text-xs', i.topic.startsWith('dlq.') && 'text-rose-600 dark:text-rose-400')}>{i.topic}</TableCell>
                             <TableCell className="text-right tabular">{i.partitions}</TableCell>
                             <TableCell className={cn('text-right font-medium tabular', i.lag > 0 && 'text-amber-600 dark:text-amber-400')}>{formatNumber(i.lag, i18n.language)}</TableCell>
                           </TableRow>

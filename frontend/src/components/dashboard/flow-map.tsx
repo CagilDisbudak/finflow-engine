@@ -18,7 +18,7 @@ const TONES: Record<Tone, { orb: string; ring: string; bar: string }> = {
   warn: { orb: 'from-[oklch(0.82_0.15_75)] to-[oklch(0.7_0.17_55)]', ring: 'ring-amber-400/25', bar: 'bg-amber-500' },
   flow: { orb: 'from-[oklch(0.78_0.13_200)] to-[oklch(0.62_0.14_230)]', ring: 'ring-sky-400/25', bar: 'bg-sky-500' },
   good: { orb: 'from-[oklch(0.78_0.15_165)] to-[oklch(0.62_0.15_160)]', ring: 'ring-emerald-400/25', bar: 'bg-emerald-500' },
-  bad: { orb: 'from-[oklch(0.72_0.18_20)] to-[oklch(0.6_0.21_15)]', ring: 'ring-red-400/25', bar: 'bg-red-500' },
+  bad: { orb: 'from-[oklch(0.72_0.18_20)] to-[oklch(0.6_0.21_15)]', ring: 'ring-rose-400/25', bar: 'bg-rose-500' },
 }
 
 interface Stage {
@@ -119,7 +119,7 @@ export function FlowMap({ m, staff, canFraud }: { m: DashboardMetrics; staff: bo
           </Fragment>
         ))}
       </div>
-      <div className="relative mt-5 flex items-center gap-3 rounded-2xl border border-red-200/70 bg-red-50/60 px-4 py-3 dark:border-red-500/20 dark:bg-red-500/10">
+      <div className="relative mt-5 flex items-center gap-3 rounded-2xl border border-rose-200/70 bg-rose-50/60 px-4 py-3 dark:border-rose-500/20 dark:bg-rose-500/10">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[oklch(0.72_0.18_20)] to-[oklch(0.6_0.21_15)] text-white">
           <XCircle className="size-4.5" aria-hidden />
         </span>

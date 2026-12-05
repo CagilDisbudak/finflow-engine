@@ -51,7 +51,7 @@ function TrialBalancePanel() {
         <QueryState query={query} loading={<TableSkeleton rows={3} cols={2} />}>
           {(tb) => (
             <div className="space-y-3">
-              <div className={cn('flex items-center gap-2 rounded-md p-3 text-sm font-medium', tb.all_balanced ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-red-500/10 text-red-700 dark:text-red-400')}>
+              <div className={cn('flex items-center gap-2 rounded-md p-3 text-sm font-medium', tb.all_balanced ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-rose-500/10 text-rose-700 dark:text-rose-400')}>
                 {tb.all_balanced ? <CheckCircle2 className="size-4" /> : <XCircle className="size-4" />}
                 {tb.all_balanced ? t('ledger.allBalanced') : t('ledger.notBalanced')}
               </div>
@@ -72,7 +72,7 @@ function TrialBalancePanel() {
                       <TableRow key={c.currency}>
                         <TableCell className="font-medium">
                           <span className="inline-flex items-center gap-1.5">
-                            {c.balanced ? <CheckCircle2 className="size-3.5 text-emerald-600" aria-label={t('ledger.balanced')} /> : <XCircle className="size-3.5 text-red-600" aria-label={t('ledger.unbalanced')} />}
+                            {c.balanced ? <CheckCircle2 className="size-3.5 text-emerald-600" aria-label={t('ledger.balanced')} /> : <XCircle className="size-3.5 text-rose-600" aria-label={t('ledger.unbalanced')} />}
                             {c.currency}
                           </span>
                         </TableCell>
@@ -250,7 +250,7 @@ export default function LedgerPage() {
                                 )}
                               </TableCell>
                               <TableCell className="text-xs">
-                                <span className={totals.balanced ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600'}>{e.lines.length}</span>
+                                <span className={totals.balanced ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600'}>{e.lines.length}</span>
                               </TableCell>
                             </TableRow>
                             {open ? (

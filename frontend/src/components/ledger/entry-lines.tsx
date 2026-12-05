@@ -34,7 +34,7 @@ export function EntryLines({ entry }: { entry: LedgerEntry }) {
         <TableFooter>
           <TableRow>
             <TableCell colSpan={2} className="text-xs">
-              <span className={`inline-flex items-center gap-1 ${totals.balanced ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600'}`}>
+              <span className={`inline-flex items-center gap-1 ${totals.balanced ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600'}`}>
                 {totals.balanced ? <CheckCircle2 className="size-3.5" /> : <XCircle className="size-3.5" />}
                 {totals.balanced ? t('ledger.balanced') : t('ledger.unbalanced')}
               </span>

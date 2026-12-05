@@ -26,7 +26,7 @@ export function IdempotencyKeyBox({ info }: { info: IdempotencyInfo }) {
         </p>
       ) : null}
       {info.reused ? (
-        <p className="mt-1.5 flex items-center gap-1 text-blue-700 dark:text-blue-400">
+        <p className="mt-1.5 flex items-center gap-1 text-cyan-700 dark:text-cyan-400">
           <RotateCcw className="size-3.5" aria-hidden /> {t('idempotency.retryingSafely')}
         </p>
       ) : null}

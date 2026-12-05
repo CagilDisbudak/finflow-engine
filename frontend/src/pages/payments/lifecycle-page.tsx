@@ -169,7 +169,7 @@ function PaymentEvents({ paymentId }: { paymentId: string }) {
             <ol className="relative space-y-2 border-l pl-4">
               {items.map((e) => (
                 <li key={e.event_id} className="text-sm">
-                  <span className={`absolute -left-[5px] mt-1.5 size-2.5 rounded-full border-2 border-background ${e.topic.startsWith('dlq.') ? 'bg-red-500' : e.topic.startsWith('retry.') ? 'bg-amber-500' : 'bg-primary'}`} aria-hidden />
+                  <span className={`absolute -left-[5px] mt-1.5 size-2.5 rounded-full border-2 border-background ${e.topic.startsWith('dlq.') ? 'bg-rose-500' : e.topic.startsWith('retry.') ? 'bg-amber-500' : 'bg-primary'}`} aria-hidden />
                   <span className="font-mono text-xs text-muted-foreground tabular">{formatTime(e.occurred_at, i18n.language)}</span>{' '}
                   <span className="font-medium">{e.event_type}</span> <span className="text-xs text-muted-foreground">· {e.producer} → {e.topic}</span>
                 </li>
@@ -200,7 +200,7 @@ function LifecycleView({ paymentId }: { paymentId: string }) {
           <span className="flex flex-wrap items-center gap-2">
             <MoneyText amount={p.amount} currency={p.currency} /> · <span className="font-mono text-xs">{p.id}</span>
             {live ? (
-              <span className="inline-flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400">
+              <span className="inline-flex items-center gap-1 text-xs text-cyan-600 dark:text-cyan-400">
                 <Radio className="size-3.5 animate-pulse" aria-hidden /> {t('payment.live', { seconds: POLL_INTERVAL_MS / 1000 })}
               </span>
             ) : null}
