@@ -139,7 +139,7 @@ function ChecksGrid({ report }: { report: ReconciliationReport }) {
       {keys.map((k) => {
         const c = report.checks?.[k]
         return (
-          <div key={k} className={cn('rounded-md border p-3', c?.status === 'FAIL' && 'border-red-300 dark:border-red-900', c?.status === 'ERROR' && 'border-orange-300 dark:border-orange-900')}>
+          <div key={k} className={cn('rounded-lg border p-3', c?.status === 'FAIL' && 'border-red-300 dark:border-red-900', c?.status === 'ERROR' && 'border-orange-300 dark:border-orange-900')}>
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-medium">{t(`reconciliation.checks.${k}`, { defaultValue: k })}</span>
               {c ? <StatusBadge kind="check" value={c.status} /> : <span className="text-xs text-muted-foreground">—</span>}

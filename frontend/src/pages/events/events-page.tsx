@@ -158,7 +158,7 @@ function FlowView({ correlationId, onOpen, onClear }: { correlationId: string; o
                         type="button"
                         onClick={() => onOpen(e.event_id)}
                         className={cn(
-                          'grid w-full grid-cols-[120px_1fr] items-start gap-3 rounded-md border px-3 py-2 text-left hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:grid-cols-[120px_160px_1fr]',
+                          'grid w-full grid-cols-[120px_1fr] items-start gap-3 rounded-lg border px-3 py-2 text-left hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:grid-cols-[120px_160px_1fr]',
                           kind === 'dlq' && 'border-red-300 dark:border-red-900',
                           kind === 'retry' && 'border-amber-300 dark:border-amber-900',
                         )}

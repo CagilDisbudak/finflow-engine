@@ -15,12 +15,12 @@ export function UserMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="h-9 gap-2 px-2" aria-label={t('header.userMenu')}>
-          <Avatar className="size-7">
-            <AvatarFallback className="bg-primary/15 text-xs font-semibold text-primary">{initials}</AvatarFallback>
+        <Button variant="ghost" className="h-10 gap-2.5 rounded-full py-1 pr-3 pl-1 md:rounded-lg md:pl-1.5" aria-label={t('header.userMenu')}>
+          <Avatar className="size-8">
+            <AvatarFallback className="bg-primary-soft text-xs font-semibold text-primary">{initials}</AvatarFallback>
           </Avatar>
           <span className="hidden text-left leading-tight md:block">
-            <span className="block text-sm font-medium">
+            <span className="block text-[13px] font-semibold">
               {user.first_name} {user.last_name}
             </span>
             <span className="block text-[11px] text-muted-foreground">{t(`roles.${user.role}`)}</span>

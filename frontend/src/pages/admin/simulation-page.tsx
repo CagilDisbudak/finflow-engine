@@ -53,7 +53,7 @@ function VerificationResults({ verification }: { verification: Record<string, un
       {entries.map(([k, v]) => {
         const ok = verdict(v)
         return (
-          <li key={k} className="rounded-md border p-3">
+          <li key={k} className="rounded-lg border p-3">
             <div className="flex items-center gap-2 text-sm font-medium">
               {ok === true ? <CheckCircle2 className="size-4 text-emerald-600" aria-label={t('simulation.passed')} /> : ok === false ? <XCircle className="size-4 text-red-600" aria-label={t('simulation.failed')} /> : null}
               {t(`simulation.checks.${k}`, { defaultValue: k })}
@@ -195,7 +195,7 @@ function FaultsCard({ overview }: { overview: SimulationsOverview }) {
           </div>
         )}
         <form
-          className="grid gap-4 rounded-md border p-4 sm:grid-cols-2 xl:grid-cols-5"
+          className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2 xl:grid-cols-5"
           onSubmit={(e) => {
             e.preventDefault()
             if (!service || !fault || ttlInvalid) return

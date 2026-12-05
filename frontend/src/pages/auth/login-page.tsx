@@ -33,7 +33,7 @@ export default function LoginPage() {
     <AuthLayout>
       <Card>
         <CardHeader>
-          <CardTitle className="text-2xl">{t('auth.loginTitle')}</CardTitle>
+          <CardTitle className="text-[28px] font-semibold">{t('auth.loginTitle')}</CardTitle>
           <CardDescription>{t('auth.loginSubtitle')}</CardDescription>
         </CardHeader>
         <CardContent>
@@ -62,7 +62,7 @@ export default function LoginPage() {
             <FormField id="password" label={t('auth.password')} error={errors.password?.message && t(errors.password.message)} required>
               <Input id="password" type="password" autoComplete="current-password" aria-invalid={!!errors.password} {...form.register('password')} />
             </FormField>
-            <Button type="submit" className="w-full" disabled={mutation.isPending}>
+            <Button type="submit" size="lg" className="w-full" disabled={mutation.isPending}>
               {mutation.isPending ? <Loader2 className="animate-spin" /> : <LogIn />}
               {t('auth.login')}
             </Button>

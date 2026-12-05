@@ -7,7 +7,7 @@ import type { IdempotencyInfo } from '@/hooks/use-idempotent-submit'
 export function IdempotencyKeyBox({ info }: { info: IdempotencyInfo }) {
   const { t } = useTranslation()
   return (
-    <div className="rounded-md border border-dashed bg-muted/30 p-3 text-xs" aria-live="polite">
+    <div className="rounded-lg border border-dashed bg-muted/30 p-3 text-xs" aria-live="polite">
       <div className="flex items-center gap-2 font-medium">
         <KeyRound className="size-3.5" aria-hidden /> {t('idempotency.title')}
       </div>

@@ -26,7 +26,7 @@ function StepTable({ saga }: { saga: Saga }) {
   const steps = saga.steps ?? []
   if (steps.length === 0) return <p className="text-sm text-muted-foreground">{t('saga.noSteps')}</p>
   return (
-    <div className="overflow-x-auto rounded-md border">
+    <div className="overflow-x-auto rounded-lg border [&_th]:rounded-none">
       <Table>
         <TableHeader>
           <TableRow>

@@ -195,7 +195,7 @@ function StatementCard({ account }: { account: Account }) {
               {s.lines.length === 0 ? (
                 <EmptyState title={t('accounts.noStatementLines')} />
               ) : (
-                <div className="max-h-80 overflow-auto rounded-md border">
+                <div className="max-h-80 overflow-auto rounded-lg border [&_th]:rounded-none">
                   <Table>
                     <TableHeader>
                       <TableRow>

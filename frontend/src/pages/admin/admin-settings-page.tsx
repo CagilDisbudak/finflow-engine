@@ -230,7 +230,7 @@ function SettingEditor({ setting }: { setting: AdminSetting }) {
   })
   const dirty = text !== JSON.stringify(setting.value, null, 2)
   return (
-    <div className="space-y-2 rounded-md border p-4">
+    <div className="space-y-2 rounded-lg border p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <Label htmlFor={id} className="font-mono text-sm">
@@ -328,7 +328,7 @@ function FraudSettingsForm({ settings }: { settings: FraudSettings }) {
         {numberField('velocity_window_minutes', t('admin.fraud.velocityWindow'))}
         {numberField('velocity_max_count', t('admin.fraud.velocityMax'))}
       </div>
-      <div className="flex items-center gap-3 rounded-md border p-3">
+      <div className="flex items-center gap-3 rounded-lg border p-3">
         <Controller control={form.control} name="llm_enabled" render={({ field }) => <Switch id={llmId} checked={field.value} onCheckedChange={field.onChange} />} />
         <div>
           <Label htmlFor={llmId}>{t('admin.fraud.llmEnabled')}</Label>

@@ -31,7 +31,7 @@ export function AccountLookupPreview({ lookup, loading, error, currency, sourceI
   if (!lookup) return null
   const warnings = lookupWarnings(lookup, { currency, sourceId, walletOnly })
   return (
-    <div className="rounded-md border bg-muted/30 p-3 text-sm" aria-live="polite">
+    <div className="rounded-lg border bg-muted/30 p-3 text-sm" aria-live="polite">
       <div className="flex items-center gap-3">
         <span className="flex size-9 items-center justify-center rounded-full bg-primary/10 font-semibold text-primary">{lookup.holder_initials || <UserRound className="size-4" />}</span>
         <div className="min-w-0 flex-1">

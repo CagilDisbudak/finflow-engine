@@ -9,7 +9,7 @@ export function StatusHistoryTable({ history }: { history: StatusHistoryEntry[] 
   const rows = [...history].sort((a, b) => a.created_at.localeCompare(b.created_at))
   if (rows.length === 0) return <p className="text-sm text-muted-foreground">{t('payment.noHistory')}</p>
   return (
-    <div className="overflow-x-auto rounded-md border">
+    <div className="overflow-x-auto rounded-lg border [&_th]:rounded-none">
       <Table>
         <TableHeader>
           <TableRow>

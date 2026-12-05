@@ -131,7 +131,7 @@ function ExpectedSteps({ sagas }: { sagas: Saga[] }) {
               {expected.map((step, i) => {
                 const status = done.get(step)
                 return (
-                  <li key={step} className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
+                  <li key={step} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
                     {status === 'SUCCEEDED' ? <CheckCircle2 className="size-4 text-emerald-600" aria-hidden /> : <Circle className="size-4 text-muted-foreground" aria-hidden />}
                     <span className="text-muted-foreground tabular">{i + 1}.</span>
                     <span className="flex-1">{t(`saga.steps.${step}`, { defaultValue: step })}</span>

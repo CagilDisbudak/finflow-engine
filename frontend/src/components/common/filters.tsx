@@ -12,7 +12,7 @@ const ALL = '__all__'
 export function FilterBar({ children, onReset }: { children: ReactNode; onReset?: () => void }) {
   const { t } = useTranslation()
   return (
-    <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border bg-card p-3">
+    <div className="mb-5 flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4 shadow-card">
       {children}
       {onReset ? (
         <Button variant="ghost" size="sm" onClick={onReset} className="ml-auto">

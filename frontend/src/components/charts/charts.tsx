@@ -31,7 +31,7 @@ interface TooltipEntry {
 function ChartTooltip({ active, payload, label, formatLabel, formatValue }: { active?: boolean; payload?: TooltipEntry[]; label?: string | number; formatLabel?: (l: string | number) => string; formatValue?: (v: number) => string }) {
   if (!active || !payload?.length) return null
   return (
-    <div className="rounded-md border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md">
+    <div className="rounded-lg border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-pop">
       {label !== undefined ? <p className="mb-1 font-medium">{formatLabel ? formatLabel(label) : label}</p> : null}
       {payload.map((p) => (
         <p key={String(p.dataKey ?? p.name)} className="flex items-center gap-2">

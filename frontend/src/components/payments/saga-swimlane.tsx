@@ -117,7 +117,7 @@ export function SagaSwimlane({ sagas, history }: { sagas: Saga[]; history?: Stat
         return (
           <div key={lane} className="grid grid-cols-[110px_1fr] items-stretch gap-2">
             <div className="flex items-center rounded-md bg-muted/60 px-2 text-xs font-medium">{t(`saga.lanes.${lane}`)}</div>
-            <div className="relative rounded-md border bg-card" style={{ height: rows * 26 + 10 }}>
+            <div className="relative rounded-lg border bg-card" style={{ height: rows * 26 + 10 }}>
               {[25, 50, 75].map((p) => (
                 <span key={p} className="absolute inset-y-0 border-l border-dashed border-border" style={{ left: `${p}%` }} aria-hidden />
               ))}

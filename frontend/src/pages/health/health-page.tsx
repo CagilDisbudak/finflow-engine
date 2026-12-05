@@ -124,19 +124,21 @@ export default function HealthPage() {
         <>
           <div
             className={cn(
-              'flex flex-wrap items-center gap-4 rounded-lg border p-4',
-              health.data.status === 'ok' ? 'border-emerald-300 bg-emerald-500/5 dark:border-emerald-900' : 'border-amber-300 bg-amber-500/5 dark:border-amber-900',
+              'flex flex-wrap items-center gap-4 rounded-xl border bg-card p-5 shadow-card',
+              health.data.status === 'ok' ? 'border-emerald-200 dark:border-emerald-900' : 'border-amber-300 dark:border-amber-900',
             )}
             role="status"
           >
-            {health.data.status === 'ok' ? <CheckCircle2 className="size-6 text-emerald-600" aria-hidden /> : <TriangleAlert className="size-6 text-amber-600" aria-hidden />}
+            <span className={cn('flex size-11 items-center justify-center rounded-full', health.data.status === 'ok' ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10' : 'bg-amber-50 text-amber-600 dark:bg-amber-500/10')}>
+              {health.data.status === 'ok' ? <CheckCircle2 className="size-6" aria-hidden /> : <TriangleAlert className="size-6" aria-hidden />}
+            </span>
             <div>
-              <p className="font-semibold">{t(`health.overall.${health.data.status}`, { defaultValue: health.data.status })}</p>
+              <p className="text-base font-semibold">{t(`health.overall.${health.data.status}`, { defaultValue: health.data.status })}</p>
               <p className="text-xs text-muted-foreground">{t('health.servicesUp', { up: health.data.services.filter((s) => s.status === 'ok' || s.status === 'up').length, total: health.data.services.length })}</p>
             </div>
             <div className="ml-auto flex flex-wrap gap-2">
               {Object.entries(health.data.infrastructure ?? {}).map(([k, v]) => (
-                <span key={k} className="inline-flex items-center gap-1.5 rounded-md border bg-card px-2 py-1 text-xs">
+                <span key={k} className="inline-flex items-center gap-1.5 rounded-lg border bg-background px-2.5 py-1.5 text-xs font-medium">
                   <Database className="size-3.5" aria-hidden /> {k}
                   <StatusBadge kind="health" value={v} />
                 </span>
@@ -146,16 +148,16 @@ export default function HealthPage() {
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {health.data.services.map((s) => (
               <Card key={s.name} className="gap-3 py-4">
-                <CardHeader className="px-4">
+                <CardHeader className="px-5">
                   <CardTitle className="flex items-center justify-between gap-2 text-sm">
                     <span className="flex items-center gap-2">
-                      <Server className="size-4 text-muted-foreground" aria-hidden /> {s.name}
+                      <span className="flex size-7 items-center justify-center rounded-md bg-muted text-muted-foreground"><Server className="size-3.5" aria-hidden /></span> {s.name}
                     </span>
                     <StatusBadge kind="health" value={s.status} />
                   </CardTitle>
                   <CardDescription className="truncate font-mono text-[11px]">{s.url}</CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-2 px-4 text-sm">
+                <CardContent className="space-y-2 px-5 text-sm">
                   <div className="flex items-center justify-between">
                     <span className="text-muted-foreground">{t('health.latency')}</span>
                     <span className="tabular">{formatDuration(s.latency_ms, i18n.language)}</span>

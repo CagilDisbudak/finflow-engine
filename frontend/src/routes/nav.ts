@@ -76,3 +76,23 @@ export function navForRole(role: Role | null | undefined): NavSection[] {
   return NAV_SECTIONS.map((s) => ({ ...s, items: s.items.filter((i) => canAccessRoute(role, i.route)) })).filter((s) => s.items.length > 0)
 }
 
+
+/** Extra path prefixes that belong to a nav item (detail pages). / Detay sayfalarının ait olduğu menü öğesi. */
+const PREFIX_ALIASES: Record<string, string> = {
+  '/payments/': '/transactions',
+  '/fraud/alerts/': '/fraud',
+}
+
+/** Section + item for the current path (longest prefix match), used for the header breadcrumb. */
+export function navMatch(pathname: string): { section: NavSection; item: NavItem } | null {
+  let path = pathname
+  if (/^\/payments\/[^/]+\/lifecycle/.test(path)) path = '/lifecycle'
+  for (const [prefix, target] of Object.entries(PREFIX_ALIASES)) if (path.startsWith(prefix)) path = target
+  let best: { section: NavSection; item: NavItem } | null = null
+  for (const section of NAV_SECTIONS) {
+    for (const item of section.items) {
+      if ((path === item.to || path.startsWith(`${item.to}/`)) && (!best || item.to.length > best.item.to.length)) best = { section, item }
+    }
+  }
+  return best
+}

@@ -115,7 +115,7 @@ export function CashForm({ kind, anyAccount, defaultAccountId }: { kind: 'deposi
       </div>
       <aside className="space-y-4">
         <IdempotencyKeyBox info={info} />
-        <div className="rounded-md border p-3 text-xs text-muted-foreground">{t(`transfer.${kind}Explainer`)}</div>
+        <div className="rounded-lg border p-3 text-xs text-muted-foreground">{t(`transfer.${kind}Explainer`)}</div>
       </aside>
     </form>
   )

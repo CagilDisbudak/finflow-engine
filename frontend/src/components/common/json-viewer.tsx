@@ -58,7 +58,7 @@ export function JsonViewer({ value, defaultOpenDepth = 2, className }: { value: 
   const { t } = useTranslation()
   const text = JSON.stringify(value, null, 2) ?? 'undefined'
   return (
-    <div className={cn('relative rounded-md border bg-muted/40 p-3 font-mono text-xs leading-relaxed', className)}>
+    <div className={cn('relative rounded-lg border bg-muted/40 p-3 font-mono text-xs leading-relaxed', className)}>
       <div className="absolute top-1.5 right-1.5">
         <CopyButton value={text} label={t('common.copyJson')} />
       </div>

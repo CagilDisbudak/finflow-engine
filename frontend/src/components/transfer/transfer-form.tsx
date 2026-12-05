@@ -249,7 +249,7 @@ export function TransferForm({ walletOnly, defaultSourceId }: { walletOnly?: boo
           <Textarea id="description" rows={2} maxLength={140} {...form.register('description')} />
         </FormField>
 
-        <div className="space-y-2 rounded-md border p-3">
+        <div className="space-y-2 rounded-lg border p-3">
           <div className="flex items-center gap-2">
             <Controller control={form.control} name="schedule" render={({ field }) => <Switch id={scheduleId} checked={field.value} onCheckedChange={field.onChange} />} />
             <Label htmlFor={scheduleId} className="flex items-center gap-1.5">
@@ -272,7 +272,7 @@ export function TransferForm({ walletOnly, defaultSourceId }: { walletOnly?: boo
       </div>
       <aside className="space-y-4">
         <IdempotencyKeyBox info={info} />
-        <div className="rounded-md border p-3 text-xs text-muted-foreground">
+        <div className="rounded-lg border p-3 text-xs text-muted-foreground">
           <p className="mb-1 font-medium text-foreground">{t('transfer.whatHappens')}</p>
           <p>{t('transfer.whatHappensBody')}</p>
         </div>

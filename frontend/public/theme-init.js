@@ -2,7 +2,7 @@
 // Kayıtlı temayı (açık | koyu | sistem) React yüklenmeden önce uygular.
 ;(function () {
   try {
-    var pref = localStorage.getItem('finflow.theme') || 'system'
+    var pref = localStorage.getItem('finflow.theme') || 'light'
     var dark = pref === 'dark' || (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
     document.documentElement.classList.toggle('dark', dark)
     var lang = localStorage.getItem('finflow.lang')

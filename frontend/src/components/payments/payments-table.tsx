@@ -50,10 +50,22 @@ export function PaymentsTable({ payments, ownAccountIds, compact }: { payments: 
               >
                 <TableCell className="text-xs whitespace-nowrap tabular">{formatDateTime(p.created_at, i18n.language)}</TableCell>
                 <TableCell>
-                  <span className="inline-flex items-center gap-1.5 text-sm">
-                    {dir === 'in' ? <ArrowDownLeft className="size-3.5 text-emerald-600" aria-label={t('payment.incoming')} /> : null}
-                    {dir === 'out' ? <ArrowUpRight className="size-3.5 text-red-500" aria-label={t('payment.outgoing')} /> : null}
-                    {dir === 'internal' ? <ArrowLeftRight className="size-3.5 text-muted-foreground" aria-label={t('payment.internal')} /> : null}
+                  <span className="inline-flex items-center gap-2 text-sm font-medium">
+                    {dir === 'in' ? (
+                      <span className="flex size-6 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400">
+                        <ArrowDownLeft className="size-3.5" aria-label={t('payment.incoming')} />
+                      </span>
+                    ) : null}
+                    {dir === 'out' ? (
+                      <span className="flex size-6 items-center justify-center rounded-full bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400">
+                        <ArrowUpRight className="size-3.5" aria-label={t('payment.outgoing')} />
+                      </span>
+                    ) : null}
+                    {dir === 'internal' ? (
+                      <span className="flex size-6 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                        <ArrowLeftRight className="size-3.5" aria-label={t('payment.internal')} />
+                      </span>
+                    ) : null}
                     {t(`paymentType.${p.payment_type}`)}
                   </span>
                 </TableCell>

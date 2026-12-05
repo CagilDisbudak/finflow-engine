@@ -18,9 +18,9 @@ const ThemeContext = createContext<ThemeContextValue | null>(null)
 function readPreference(): ThemePreference {
   try {
     const v = localStorage.getItem(THEME_STORAGE_KEY)
-    return v === 'light' || v === 'dark' || v === 'system' ? v : 'system'
+    return v === 'light' || v === 'dark' || v === 'system' ? v : 'light'
   } catch {
-    return 'system'
+    return 'light'
   }
 }
 

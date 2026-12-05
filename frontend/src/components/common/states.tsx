@@ -10,8 +10,8 @@ import { CopyButton } from './copy-button'
 export function EmptyState({ title, description, action, icon }: { title?: ReactNode; description?: ReactNode; action?: ReactNode; icon?: ReactNode }) {
   const { t } = useTranslation()
   return (
-    <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-6 py-10 text-center">
-      <div className="text-muted-foreground [&_svg]:size-8">{icon ?? <Inbox aria-hidden />}</div>
+    <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-muted/30 px-6 py-12 text-center">
+      <div className="mb-1 flex size-12 items-center justify-center rounded-full bg-card text-muted-foreground shadow-card ring-1 ring-border [&_svg]:size-5">{icon ?? <Inbox aria-hidden />}</div>
       <p className="font-medium">{title ?? t('common.emptyTitle')}</p>
       {description ? <p className="max-w-md text-sm text-muted-foreground">{description}</p> : null}
       {action}
@@ -25,7 +25,7 @@ export function ErrorState({ error, onRetry, compact }: { error: unknown; onRetr
   return (
     <div
       role="alert"
-      className={`flex flex-col items-center justify-center gap-2 rounded-lg border border-red-200 bg-red-50/60 px-6 text-center dark:border-red-900 dark:bg-red-950/30 ${compact ? 'py-4' : 'py-10'}`}
+      className={`flex flex-col items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50/60 px-6 text-center dark:border-red-900 dark:bg-red-950/30 ${compact ? 'py-4' : 'py-10'}`}
     >
       <AlertTriangle className="size-7 text-red-500" aria-hidden />
       <p className="font-medium">{t('errors.loadFailed')}</p>
@@ -52,7 +52,7 @@ export function TableSkeleton({ rows = 6, cols = 5 }: { rows?: number; cols?: nu
       {Array.from({ length: rows }).map((_, r) => (
         <div key={r} className="flex gap-3">
           {Array.from({ length: cols }).map((__, c) => (
-            <Skeleton key={c} className="h-8 flex-1" />
+            <Skeleton key={c} className="h-9 flex-1 rounded-lg" />
           ))}
         </div>
       ))}
@@ -64,7 +64,7 @@ export function CardsSkeleton({ count = 4 }: { count?: number }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {Array.from({ length: count }).map((_, i) => (
-        <Skeleton key={i} className="h-28" />
+        <Skeleton key={i} className="h-[118px] rounded-xl" />
       ))}
     </div>
   )

@@ -15,7 +15,7 @@ export function RuleHits({ hits }: { hits: RuleHit[] }) {
       {[...hits]
         .sort((a, b) => b.score - a.score)
         .map((h) => (
-          <li key={h.rule} className="rounded-md border p-3">
+          <li key={h.rule} className="rounded-lg border p-3">
             <div className="flex items-center justify-between gap-3">
               <span className="font-mono text-xs font-semibold">{t(`fraud.rules.${h.rule}`, { defaultValue: h.rule })}</span>
               <span className="text-sm font-semibold tabular">+{h.score}</span>

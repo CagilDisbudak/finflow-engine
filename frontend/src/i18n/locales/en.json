@@ -23,7 +23,10 @@
     "language": "Language",
     "theme": "Theme",
     "userMenu": "User menu",
-    "openMenu": "Open navigation menu"
+    "openMenu": "Open navigation menu",
+    "newTransfer": "New transfer",
+    "breadcrumb": "Breadcrumb",
+    "simulation": "Simulation"
   },
   "nav": {
     "main": "Main navigation",

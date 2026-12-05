@@ -23,7 +23,10 @@
     "language": "Dil",
     "theme": "Tema",
     "userMenu": "Kullanıcı menüsü",
-    "openMenu": "Gezinme menüsünü aç"
+    "openMenu": "Gezinme menüsünü aç",
+    "newTransfer": "Yeni transfer",
+    "breadcrumb": "Konum",
+    "simulation": "Simülasyon"
   },
   "nav": {
     "main": "Ana gezinme",

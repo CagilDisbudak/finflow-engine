@@ -11,7 +11,7 @@ export function EntryLines({ entry }: { entry: LedgerEntry }) {
   const totals = entryTotals(entry)
   const lines = [...entry.lines].sort((a, b) => a.line_no - b.line_no)
   return (
-    <div className="overflow-x-auto rounded-md border bg-card">
+    <div className="overflow-x-auto rounded-lg border [&_th]:rounded-none bg-card">
       <Table>
         <TableHeader>
           <TableRow>
