@@ -19,7 +19,7 @@ from finflow_common.metrics import KAFKA_CONSUMED
 from finflow_common.outbox.django_app.services import claim_event
 
 from events.services import record_dlq_message, record_event
-from projections.services import PROJECTORS, apply_projection
+from projections.services import PROJECTED_TYPES, apply_projection
 
 CONSUMER = "reporting-service"
 
@@ -47,7 +47,7 @@ def handle_event(env: EventEnvelope, ctx: MessageContext) -> None:
     with transaction.atomic():
         if not record_event(env, ctx):
             return  # duplicate delivery (same topic + event_id) / tekrar teslimat
-        if env.event_type in PROJECTORS and claim_event(CONSUMER, env, service=settings.SERVICE_NAME):
+        if env.event_type in PROJECTED_TYPES and claim_event(CONSUMER, env, service=settings.SERVICE_NAME):
             apply_projection(env)
 
 

@@ -54,6 +54,7 @@ from finflow_common.logging import get_logger
 from finflow_common.money import format_amount
 from finflow_common.outbox.django_app.services import add_to_outbox, outbox_stats
 
+from projections import event_sourcing
 from projections.models import AccountDirectory, PaymentFact, SagaFact
 from reconciliation.clients import InternalApi, ServiceClients, fetch_all_items
 from reconciliation.models import Discrepancy, ReconciliationReport
@@ -73,6 +74,7 @@ CHECK_NAMES: tuple[str, ...] = (
     "outbox_backlog",
     "expired_reservations",
     "completed_without_ledger",
+    "event_sourced_balances",
 )
 STALE_RUNNING_AFTER = timedelta(minutes=10)
 REFERENCE_CHECK_CHUNK = 200
@@ -477,6 +479,61 @@ class ReconciliationService:
         if inflight_error:
             # Without the pending list in-flight payments cannot be ruled out → not provable → ERROR.
             # Bekleyen liste olmadan işlemdeki ödemeler dışlanamaz → kanıtlanamaz → ERROR.
+            return CheckResult.error(ApiError(ErrorCode.SERVICE_UNAVAILABLE, inflight_error), details, findings)
+        return CheckResult.from_findings(findings, details)
+
+    # ----------------------------------------------------------------------------------------------
+    # event_sourced_balances (ADR-0010)
+    # ----------------------------------------------------------------------------------------------
+    def check_event_sourced_balances(self) -> CheckResult:
+        """The event-sourced account model (latest snapshot + later events) must equal the account service.
+
+        Olay kaynaklı hesap modeli (son anlık görüntü + sonraki olaylar) hesap servisine eşit olmalı. A difference
+        on an account with an in-flight payment is LOW (its events are still on the way); otherwise HIGH: an event
+        was lost or folded wrongly. / İşlemdeki ödemesi olan hesapta fark LOW; aksi hâlde HIGH (olay kayboldu).
+        """
+        folded = event_sourcing.current_balances()
+        if not folded:
+            # Not populated yet (the worker backfills it from the event log on its first start).
+            # Henüz doldurulmadı (worker ilk açılışta olay günlüğünden doldurur).
+            return CheckResult(PASS, {"streams": 0, "note": "account streams not populated yet"})
+        now = self.clock()
+        account_items = self._all(self.clients.account, "/internal/v1/balances")
+        inflight, inflight_error = self._inflight_accounts(now)
+        findings: list[Finding] = []
+        mismatches = in_flight_count = 0
+        for acc in account_items:
+            account_id = str(acc.get("account_id"))
+            available = to_decimal(acc.get("available_balance"), "available_balance")
+            reserved = to_decimal(acc.get("reserved_balance"), "reserved_balance")
+            model = folded.get(account_id)
+            model_available = model["available"] if model else Decimal("0")
+            model_reserved = model["reserved"] if model else Decimal("0")
+            if model_available == available and model_reserved == reserved:
+                continue
+            mismatches += 1
+            in_flight = account_id in inflight
+            in_flight_count += in_flight
+            details = {
+                "available_balance": money_str(available), "reserved_balance": money_str(reserved),
+                "model_available": money_str(model_available), "model_reserved": money_str(model_reserved),
+                "stream_version": model["version"] if model else 0,
+                "snapshot_seq": model["snapshot_seq"] if model else 0,
+                "stream_missing": model is None, "in_flight": in_flight, "currency": acc.get("currency"),
+            }
+            findings.append(Finding(
+                "event_sourced_balances", LOW if in_flight else HIGH, "account", account_id,
+                (f"In-flight: event-sourced model of {account_id} lags the account service / İşlemde: model geride"
+                 if in_flight else
+                 f"Account {account_id}: event-sourced model {money_str(model_available)} available + "
+                 f"{money_str(model_reserved)} reserved ≠ account service {money_str(available)} + "
+                 f"{money_str(reserved)}"),
+                expected=f"{money_str(available)} / {money_str(reserved)}",
+                actual=f"{money_str(model_available)} / {money_str(model_reserved)}", details=details,
+            ))
+        details = {"accounts_checked": len(account_items), "streams": len(folded), "mismatches": mismatches,
+                   "in_flight": in_flight_count, **event_sourcing.stream_stats()}
+        if inflight_error:
             return CheckResult.error(ApiError(ErrorCode.SERVICE_UNAVAILABLE, inflight_error), details, findings)
         return CheckResult.from_findings(findings, details)
 

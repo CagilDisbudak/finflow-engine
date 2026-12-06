@@ -65,7 +65,7 @@ paranın kaybolmadığını ya da yoktan var olmadığını doğrulamanızı sa�
 | **Mesajlaşma** | Her serviste transactional outbox, Kafka transaction'ları (atomik outbox partileri, ofsetiyle birlikte commit edilen retry/DLQ taşımaları), inbox ile tekilleştirme, üstel geri çekilmeli retry topic'leri, ölü mektup kuyrukları (DLQ), uyumluluk kapılı şema kaydı, lag izleme |
 | **Tutarlılık** | Satır kilitleri, CHECK kısıtları, benzersiz işlem kimlikleri – eşzamanlılık testleri çift harcama olmadığını kanıtlar |
 | **Dolandırıcılık** | 7 davranışsal kural + sentetik veriyle eğitilmiş Isolation Forest, risk seviyeleri, manuel inceleme, isteğe bağlı LLM açıklaması |
-| **Mutabakat** | 7 periyodik kontrol: defter ↔ hesap bakiyeleri, bekleyen ödemeler, takılı sagalar, outbox birikimi, süresi dolmuş rezervasyonlar … |
+| **Mutabakat** | 8 periyodik kontrol: defter ↔ hesap bakiyeleri, olay kaynaklı model ↔ hesap servisi, bekleyen ödemeler, takılı sagalar, outbox birikimi, süresi dolmuş rezervasyonlar … |
 | **Güvenlik** | RS256 JWT + yenileme rotasyonu, RBAC (5 rol) + nesne düzeyi yetkilendirme, hız sınırlama, denetim kaydı, veri maskeleme |
 | **Gözlemlenebilirlik** | Korelasyon kimlikli yapılandırılmış JSON loglar, OpenTelemetry → Jaeger, Prometheus metrikleri, Grafana panosu, uyarı kuralları |
 | **Hata laboratuvarı** | Otomatik doğrulamalı 11 senaryo (çökme, defter kesintisi, Kafka kesintisi, yinelenen mesaj, zaman aşımı, saga hatası …) |
@@ -254,12 +254,13 @@ betimleyebilir, ancak puanları, kararları veya bakiyeleri asla etkilemez.
 ### 9. Mutabakat
 <img src="docs/gifs/09-reconciliation.gif" width="100%" alt="Mutabakat raporu çalıştırma">
 
-**Ne görüyorsunuz:** süre, durum ve **7 kontrolden** kaçının geçtiğiyle mutabakat raporları; her rapor
+**Ne görüyorsunuz:** süre, durum ve **8 kontrolden** kaçının geçtiğiyle mutabakat raporları; her rapor
 uyuşmazlıklarını önem derecesi, beklenen ve gerçekleşen değerlerle listeler, uyuşmazlıklar onaylanabilir veya
 çözüldü olarak işaretlenebilir.
 
 **Arka planda:** kontroller şunlardır: `trial_balance`, `account_vs_ledger`, `completed_without_ledger`,
-`pending_payments`, `stuck_sagas`, `outbox_backlog` ve `expired_reservations`. Uyuşmazlıklar **raporlanır, asla
+`pending_payments`, `stuck_sagas`, `outbox_backlog`, `expired_reservations` ve `event_sourced_balances` (olay
+kaynaklı hesap modeli hesap servisine eşit olmalı). Uyuşmazlıklar **raporlanır, asla
 otomatik düzeltilmez** – parayı sessizce "düzeltmek" bir bankanın kesinlikle yapmaması gereken şeydir.
 
 **Deneyin:** *Mutabakat* → *Şimdi çalıştır* (ayrıca her 5 dakikada bir otomatik çalışır).
@@ -531,6 +532,7 @@ ortam değişkenlerinden gizli bilgiler, Kubernetes NetworkPolicy'leri, root olm
 | Çalışan sisteme karşı uçtan uca değişmez kontrolleri | `make e2e` |
 | Gerçek ağ hataları (Toxiproxy: DB gecikmesi/kesintisi, askıda kalan HTTP bağımlılığı, bağlantı sıfırlama) | önce `make chaos-up`, sonra `make chaos-network` |
 | Olay sözleşmeleri: anlık görüntüler güncel ve şema kaydında `HEAD` ile uyumlu | `make schemas-check` (`make schemas` yeniden üretir) |
+| Relay'ler yerine CDC (Debezium): başlat, doğrula, geri dön | `make cdc-up`, `make cdc-check`, `make cdc-down` |
 | Yük testleri (Locust) | `make load-100`, `make load-500`, `make load-1000` |
 
 Kapsam: birim, entegrasyon, API, saga telafisi, outbox, yinelenen olaylar, idempotency, eşzamanlılık / çift harcama,
@@ -540,10 +542,11 @@ defter için Hypothesis özellik testleri, dolandırıcılık, yetkilendirme ve 
 | Kontrol | Sonuç |
 |---|---|
 | Python test grupları (10 grup, gerçek PostgreSQL + Kafka + şema kaydı) | ~2.270 test geçiyor |
-| Arayüz (lint, 102 birim testi, üretim derlemesi) | geçiyor |
+| Arayüz (lint, 104 birim testi, üretim derlemesi) | geçiyor |
 | Boş durumdan `docker compose up --build` | tüm servisler 2 dakikadan kısa sürede sağlıklı, demo verisi yüklü |
 | Uçtan uca değişmez kontrolleri (`make e2e`, dövizli dahil) | 39 / 39 |
 | Toxiproxy üzerinden ağ kaosu (`make chaos-network`, CI'da her gece) | 14 / 14 |
+| Debezium ile CDC yayını (`make cdc-check`) + CDC modunda e2e | 20 / 20 + 39 / 39 |
 | Hata senaryoları (`scripts/run_simulations.py`) | 11 / 11 |
 | Yük testleri | bkz. [docs/benchmarks.md](docs/benchmarks.md) (100 kullanıcı: %0 hata, p95 16 ms) |
 | Ödeme hattı (3.000 transferlik patlama) | servis başına 1 worker ile saniyede 39,6 tamamlanan transfer → `make up-scaled` ile 66,4 (+%68) |
@@ -569,7 +572,7 @@ scripts/              seed, uçtan uca kontroller, hata senaryoları, k8s ürete
 - [x] Oku-işle-yaz tüketicileri için Kafka transaction'ları; şema kaydı (Karapace ile JSON Schema – Avro/Protobuf bilinçli olarak kullanılmadı, bkz. ADR-0009)
 - [ ] Kiracı bazlı bölümleme ve parçalanmış defterler
 - [ ] mTLS servis ağı, Vault tabanlı gizli bilgiler, OIDC girişi
-- [ ] Anlık görüntülü olay kaynaklı okuma modelleri; alternatif outbox aktarıcısı olarak CDC (Debezium)
+- [x] Anlık görüntülü olay kaynaklı okuma modelleri; alternatif outbox aktarıcısı olarak CDC (Debezium) (ADR-0010)
 - [x] CI'da gerçek ağ hatalarıyla (Toxiproxy) kaos deneyleri
 - [ ] Helm şeması ve Strimzi / CloudNativePG üretim profili
 

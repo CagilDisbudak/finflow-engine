@@ -76,9 +76,15 @@ Açıklama: `[x]` tamamlandı ve test edildi · `[~]` uygulandı, kısmen doğru
       JSON Schema, `BACKWARD_TRANSITIVE` + enum rule), `contracts/schemas` snapshots, `schema-init` deploy gate,
       CI job `schema-compat` (ADR-0009) / Kafka transaction'ları ve şema kaydı
 
+- [x] CDC (Debezium 3.4) as alternative outbox publisher: Outbox Event Router per service DB, relay → sweeper
+      confirmed by the replication slot, gap-free handover snapshot, `make cdc-up/cdc-check/cdc-down`
+      (20 checks, e2e 39/39 in CDC mode, median transfer 0.84 s vs 1.67 s relay) / alternatif outbox yayımlayıcısı
+- [x] Event-sourced account read model: permanent account stream, snapshots every 25 events, time travel API +
+      UI card, backfill command, reconciliation check `event_sourced_balances` (ADR-0010) / olay kaynaklı model
+
 ## Phase 10 – Documentation & GitHub / Dokümantasyon ve GitHub
 - [x] README (EN) + README.tr.md, diagrams, demo walkthrough, screenshots
-- [x] ADRs 0001–0009 (EN + TR)
+- [x] ADRs 0001–0010 (EN + TR)
 - [x] CONTRIBUTING, SECURITY, LICENSE (MIT), roadmap
 - [x] GitHub Actions CI, Makefile, `.env.example`, Kubernetes manifests (Kustomize, generated)
 
@@ -107,3 +113,6 @@ Açıklama: `[x]` tamamlandı ve test edildi · `[~]` uygulandı, kısmen doğru
 | 2026-12-06 | Schema registry = Karapace (Confluent API, ~220 MB, Python) with JSON Schema instead of Avro/Protobuf: the wire stays JSON, pydantic stays the source of truth. Registered payloads are closed content models; forward compatibility comes from tolerant readers. Karapace 6.2 misses removed enum values → own rule. |
 | 2026-12-06 | Consumers commit the end offset at partition EOF: with transactions every batch leaves a commit marker, and committing `offset+1` left a phantom lag of 1 per partition (measured: 6 per topic). Never for paused or rewound partitions. |
 | 2026-12-06 | Karapace runs under a watchdog (compose) / liveness probe (k8s): after a broker stall during a heavy rebuild it stayed unready ("Topic does not yet exist", max.poll exceeded) and blocked `docker compose up`. |
+| 2026-12-06 | CDC stays an opt-in override; the relay remains the default (no logical replication, no ~700 MB JVM, no slot to operate). The sweeper derives PUBLISHED from the slot's confirmed LSN, so backlog/reconciliation need no CDC-specific code. Debezium's poll.interval.ms 500 → 50 (6.1 s → 0.84 s per transfer). |
+| 2026-12-06 | Event-sourced model in reporting with its own permanent store (the event log is purged after 14 days); balances are sums → order-independent fold; snapshots are only used for `as of t` when all their events happened before t. |
+| 2026-12-06 | Account-stream facts are identified by business operation (`op:<operation_id>`), not event id: re-sent saga commands make the idempotent account service re-emit replies with new event ids (reconciliation found 120 accounts double-counted). Lost history (no events 2026-12-06 08:16–08:48, Kafka topics recreated) is corrected by an operator-appended `ADJUSTED` fact with a reason – never by rewriting the stream; the 40 corrections net to 0.00. |

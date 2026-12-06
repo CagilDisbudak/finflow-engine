@@ -391,6 +391,30 @@
       "closeTitle": "Close account",
       "closeBody": "Closing is permanent and only possible when both available and reserved balances are zero.",
       "closeDone": "Account closed"
+    },
+    "eventSourced": {
+      "title": "Event-sourced balance",
+      "hint": "Folded from the account's event stream (snapshot + later events). Pick a moment to see the balance as it was then.",
+      "at": "As of",
+      "now": "Now",
+      "version": "Stream version",
+      "replay": "Snapshot #{{seq}} + {{count}} events replayed",
+      "replayFull": "{{count}} events replayed (no snapshot)",
+      "status": "Status",
+      "recent": "Latest stream events",
+      "empty": "No stream events yet",
+      "seq": "#",
+      "kind": "Fact",
+      "source": "From event",
+      "kinds": {
+        "OPENED": "Opened",
+        "STATUS": "Status",
+        "RESERVED": "Reserved",
+        "RELEASED": "Released",
+        "DEBITED": "Debited",
+        "CREDITED": "Credited",
+        "ADJUSTED": "Correction"
+      }
     }
   },
   "accountType": {
@@ -803,7 +827,8 @@
       "stuck_sagas": "Stuck sagas",
       "outbox_backlog": "Outbox backlog",
       "expired_reservations": "Expired reservations",
-      "completed_without_ledger": "Completed without ledger entry"
+      "completed_without_ledger": "Completed without ledger entry",
+      "event_sourced_balances": "Event-sourced balances"
     },
     "checkHints": {
       "trial_balance": "Σ debits = Σ credits per currency",
@@ -812,7 +837,8 @@
       "stuck_sagas": "No saga exhausted its retries",
       "outbox_backlog": "Outbox relays keep up",
       "expired_reservations": "No reservation outlives its expiry",
-      "completed_without_ledger": "Every COMPLETED payment has a posted entry"
+      "completed_without_ledger": "Every COMPLETED payment has a posted entry",
+      "event_sourced_balances": "The event-sourced model equals the account service"
     }
   },
   "events": {

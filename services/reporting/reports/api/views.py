@@ -28,6 +28,7 @@ from finflow_common.drf_support import HasRole, principal_of
 from finflow_common.errors import ApiError, ErrorCode, NotFound
 from finflow_common.events.schemas import FraudDecision, PaymentStatus, PaymentType, RiskLevel
 
+from projections import event_sourcing
 from projections.models import DailySummary, FraudFact, PaymentFact
 from reporting_service.api_utils import (
     STAFF_ROLES,
@@ -42,6 +43,8 @@ from reporting_service.api_utils import (
 from reporting_service.filters import DateRangeFilterSet, split_choices
 from reports import services
 from reports.api.serializers import (
+    AccountEventSerializer,
+    AccountStateSerializer,
     DailySummarySerializer,
     DashboardMetricsSerializer,
     FraudAlertFactSerializer,
@@ -421,3 +424,54 @@ class StatementView(APIView):
         period = f"{cell_text(date_from)} – {cell_text(date_to)}"
         return export(fmt, title_en="Account Statement", title_tr="Hesap Ekstresi", filename_base="statement",
                       period=period, columns=STATEMENT_COLUMNS, rows=statement["lines"], summary=summary)
+
+
+# --------------------------------------------------------------------------------------------------
+# Event-sourced account state (ADR-0010) / Olay kaynaklı hesap durumu
+# --------------------------------------------------------------------------------------------------
+def _visible_account(request: Request, account_id: Any) -> None:
+    """Customers see only their own accounts; foreign or unknown → 404 (no existence leak).
+
+    Müşteri yalnızca kendi hesaplarını görür; başkasının veya bilinmeyen hesap → 404."""
+    principal = principal_of(request)
+    known, owner, _currency = services.account_owner(account_id)
+    if not known or (principal.is_customer and str(owner) != str(principal.user_id)):
+        raise NotFound("Account")
+
+
+class AccountStateView(APIView):
+    @extend_schema(
+        parameters=[OpenApiParameter("at", str, description="ISO date-time; omitted = now / boş = şimdi")],
+        responses={200: AccountStateSerializer},
+        summary="Event-sourced account state, optionally as of a point in time / Olay kaynaklı hesap durumu",
+    )
+    def get(self, request: Request, account_id: Any) -> Response:
+        _visible_account(request, account_id)
+        at = parse_bound(request.query_params.get("at"), "at")
+        replay = event_sourcing.state_at(account_id, at)
+        if replay is None:
+            raise NotFound("Account")
+        s = replay.state
+        return Response(AccountStateSerializer({
+            "account_id": account_id, "as_of": at, "currency": s.currency, "status": s.status,
+            "balance": s.balance, "available": s.available, "reserved": s.reserved, "version": s.version,
+            "snapshot_seq": replay.snapshot_seq, "events_replayed": replay.replayed,
+            "opened_at": s.opened_at, "last_event_at": s.last_event_at,
+        }).data)
+
+
+class AccountEventsView(APIView):
+    @extend_schema(
+        parameters=[OpenApiParameter("limit", int, description="1–200, default 50")],
+        responses={200: AccountEventSerializer(many=True)},
+        summary="Account event stream, newest first / Hesap olay akışı, en yeni önce",
+    )
+    def get(self, request: Request, account_id: Any) -> Response:
+        _visible_account(request, account_id)
+        try:
+            limit = max(1, min(200, int(request.query_params.get("limit", 50))))
+        except ValueError as exc:
+            raise ValidationError({"limit": ["Must be an integer."]}) from exc
+        items = event_sourcing.history(account_id, limit)
+        return Response({"items": AccountEventSerializer(items, many=True).data})
+

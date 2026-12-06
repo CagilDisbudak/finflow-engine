@@ -293,6 +293,9 @@ compatibility; reviewed snapshots live in `contracts/schemas/` and CI rejects in
   it twice. Batch mode forwards without offsets (a batch's offsets move only after its DB commit).
 * Offsets are not contiguous (each transaction leaves a commit marker); at partition EOF consumers commit the end
   offset, so lag returns to 0 at rest – never past a partition that is paused or was rewound after a failure.
+* Alternative publisher (ADR-0010, `docker-compose.cdc.yml`): Debezium reads the outbox INSERTs from the WAL and
+  its Outbox Event Router publishes them; `OUTBOX_PUBLISHER=cdc` turns the relay into a sweeper that marks rows
+  `PUBLISHED` once the replication slot confirmed them. Per-key order = WAL commit order.
 * Failures: `RetryableError` / unexpected errors → `retry.<group>` with headers `x-original-topic`,
   `x-attempt`, `x-not-before` (exponential backoff 1s, 2s, 4s, 8s, 16s + jitter); after
   `KAFKA_MAX_RETRIES` (5) → `dlq.<group>`. `NonRetryableError` or schema-invalid messages → DLQ directly.
@@ -310,6 +313,7 @@ compatibility; reviewed snapshots live in `contracts/schemas/` and CI rejects in
 | Saga state + next command | Strong, atomic | Single orchestrator DB transaction |
 | Across services (payment ↔ account ↔ ledger) | Eventual, convergent | Saga + outbox + idempotent consumers + reconciliation |
 | Reporting, dashboards, notifications, fraud projections, event explorer | Eventual | Kafka projections |
+| Event-sourced account balances (incl. time travel) | Eventual, proven by reconciliation | Account stream + snapshots (ADR-0010) |
 
 Isolation level: `READ COMMITTED` + explicit row locks (`SELECT … FOR UPDATE`) and constraint checks for
 all money mutations (proven by concurrency tests). Reconciliation queries use `REPEATABLE READ`.
@@ -485,7 +489,9 @@ finflow-engine/
   denemeden sonra DLQ'ya gider. Worker üreticileri transaction kullanır: relay partisi tek transaction'dır
   (`read_committed` tüketici ya hepsini ya hiçbirini görür), retry/DLQ taşıması okunan ofsetle aynı transaction'da
   commit edilir. Her olay tipi şema kaydında (Karapace) `finflow.<olay>.v<sürüm>` subject'iyle
-  `BACKWARD_TRANSITIVE` uyumlulukla kayıtlıdır; CI uyumsuz değişikliği reddeder (ADR-0009).
+  `BACKWARD_TRANSITIVE` uyumlulukla kayıtlıdır; CI uyumsuz değişikliği reddeder (ADR-0009). Alternatif olarak
+  Debezium outbox'ları WAL'dan yayımlayabilir (ADR-0010); raporlama, hesap bakiyelerini anlık görüntülü bir olay
+  akışından katlar ve geçmişteki herhangi bir anın bakiyesini gösterebilir.
 * **Ölçekleme:** Worker'lar yatay ölçeklenir (`<SERVİS>_WORKER_REPLICAS`, topic başına 6 partition'a kadar).
   Tüketiciler `range` atamasıyla her topic'i kopyalara eşit böler; outbox relay'lerinden aynı anda yalnızca biri
   yayımlar (servis başına işlem kapsamlı advisory lock), böylece anahtar bazlı sıralama korunur. Raporlama

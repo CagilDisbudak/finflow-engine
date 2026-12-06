@@ -40,6 +40,7 @@ from finflow_common.logging import get_logger
 from finflow_common.messaging.errors import TransactionAborted, has_culprit
 from finflow_common.messaging.producer import Producer, envelope_message
 from finflow_common.metrics import KAFKA_DUPLICATES, OUTBOX_PENDING, OUTBOX_PUBLISH_FAILURES
+from finflow_common.outbox.cdc import CdcSweeper, outbox_publisher
 from finflow_common.outbox.locking import relay_lock_key
 from finflow_common.resilience import backoff_delay
 
@@ -175,8 +176,17 @@ class OutboxRelay:
         self.batch_size = batch_size
         self.max_attempts = max_attempts
         self.chaos = chaos
+        # OUTBOX_PUBLISHER=cdc: Debezium publishes, run_once() only marks confirmed rows (see outbox.cdc).
+        # OUTBOX_PUBLISHER=cdc: Debezium yayımlar, run_once() yalnızca onaylanan satırları işaretler.
+        self.cdc = (
+            CdcSweeper(_sa_query(session_factory), messaging.service, table=messaging.OutboxMessage.__tablename__)
+            if outbox_publisher() == "cdc" else None
+        )
 
     def run_once(self) -> int:
+        if self.cdc is not None:
+            self.last_failed = 0
+            return self.cdc.tick()
         model = self.messaging.OutboxMessage
         published = 0
         self.last_failed = 0
@@ -257,7 +267,7 @@ class OutboxRelay:
         OUTBOX_PENDING.labels(self.messaging.service).set(pending)
 
     def run_forever(self, stop_event: threading.Event, interval: float = 0.25) -> None:
-        log.info("outbox_relay_started", service=self.messaging.service)
+        log.info("outbox_relay_started", service=self.messaging.service, publisher=outbox_publisher())
         failures = 0
         while not stop_event.is_set():
             try:
@@ -274,6 +284,15 @@ class OutboxRelay:
             elif n == 0:
                 stop_event.wait(interval)
         log.info("outbox_relay_stopped", service=self.messaging.service)
+
+
+def _sa_query(session_factory: sessionmaker[Session]) -> Any:
+    def query(sql: str, params: dict[str, Any]) -> list[tuple[Any, ...]]:
+        with session_factory() as session, session.begin():
+            result = session.connection().exec_driver_sql(sql, params)
+            return [tuple(r) for r in result.fetchall()] if result.returns_rows else []
+
+    return query
 
 
 def requeue_failed(session: Session, messaging: Messaging) -> int:

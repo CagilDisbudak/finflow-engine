@@ -62,7 +62,7 @@ lab, and verify that no money is ever lost or created.
 | **Messaging** | Transactional outbox in every service, Kafka transactions (atomic outbox batches, retry/DLQ moves committed with their offset), inbox de-duplication, retry topics with exponential backoff, dead-letter queues, schema registry with compatibility gates, lag monitoring |
 | **Consistency** | Row-level locking, CHECK constraints, unique operation ids – concurrency tests prove there is no double spending |
 | **Fraud** | 7 behavioural rules + an Isolation Forest trained on synthetic data, risk levels, manual review, optional LLM explanations |
-| **Reconciliation** | 7 periodic checks: ledger vs. account balances, pending payments, stuck sagas, outbox backlog, expired reservations … |
+| **Reconciliation** | 8 periodic checks: ledger vs. account balances, event-sourced model vs. account service, pending payments, stuck sagas, outbox backlog, expired reservations … |
 | **Security** | RS256 JWT + refresh rotation, RBAC (5 roles) + object-level authorization, rate limiting, audit log, data masking |
 | **Observability** | Structured JSON logs with correlation ids, OpenTelemetry → Jaeger, Prometheus metrics, Grafana dashboard, alert rules |
 | **Failure lab** | 11 scripted scenarios (crash, ledger outage, Kafka interruption, duplicates, timeouts, saga failure …) with automatic verification |
@@ -245,11 +245,12 @@ scores, decisions or balances.
 ### 9. Reconciliation
 <img src="docs/gifs/09-reconciliation.gif" width="100%" alt="Running a reconciliation report">
 
-**What you see:** reconciliation reports with duration, status and how many of the **7 checks** passed; each
+**What you see:** reconciliation reports with duration, status and how many of the **8 checks** passed; each
 report lists its discrepancies with severity, expected vs. actual values, and can be acknowledged or resolved.
 
 **Behind the scenes:** the checks are `trial_balance`, `account_vs_ledger`, `completed_without_ledger`,
-`pending_payments`, `stuck_sagas`, `outbox_backlog` and `expired_reservations`. Discrepancies are **reported, never
+`pending_payments`, `stuck_sagas`, `outbox_backlog`, `expired_reservations` and `event_sourced_balances` (the
+event-sourced account model must equal the account service). Discrepancies are **reported, never
 auto-corrected** – fixing money silently is exactly what a bank must not do.
 
 **Try it:** *Reconciliation* → *Run now* (it also runs automatically every 5 minutes).
@@ -518,6 +519,7 @@ sensitive fields, secrets from the environment, Kubernetes NetworkPolicies, non-
 | End-to-end invariants against the running stack | `make e2e` |
 | Real network faults (Toxiproxy: DB latency/outage, hung HTTP dependency, connection resets) | `make chaos-up` then `make chaos-network` |
 | Event contracts: snapshots current + compatible with `HEAD` in the schema registry | `make schemas-check` (`make schemas` regenerates) |
+| CDC instead of the relays (Debezium): start, verify, switch back | `make cdc-up`, `make cdc-check`, `make cdc-down` |
 | Load tests (Locust) | `make load-100`, `make load-500`, `make load-1000` |
 
 Coverage includes unit, integration, API, saga compensation, outbox, duplicate events, idempotency, concurrency /
@@ -527,10 +529,11 @@ double-spending, Hypothesis property tests for the ledger, fraud, authorization 
 | Check | Result |
 |---|---|
 | Python test suites (10 suites, real PostgreSQL + Kafka + schema registry) | ~2,270 tests passing |
-| Frontend (lint, 102 unit tests, production build) | passing |
+| Frontend (lint, 104 unit tests, production build) | passing |
 | `docker compose up --build` from an empty state | all services healthy in < 2 min, demo data seeded |
 | End-to-end invariant checks (`make e2e`, incl. cross-currency) | 39 / 39 |
 | Network chaos through Toxiproxy (`make chaos-network`, nightly in CI) | 14 / 14 |
+| CDC publishing through Debezium (`make cdc-check`) + e2e in CDC mode | 20 / 20 + 39 / 39 |
 | Failure scenarios (`scripts/run_simulations.py`) | 11 / 11 |
 | Load tests | see [docs/benchmarks.md](docs/benchmarks.md) (100 users: 0 % errors, p95 16 ms) |
 | Settlement pipeline (3,000-transfer burst) | 39.6 completed TPS with 1 worker per service → 66.4 with `make up-scaled` (+68 %) |
@@ -556,7 +559,7 @@ scripts/              seed, end-to-end checks, failure scenarios, k8s generator
 - [x] Kafka transactions for read-process-write consumers; schema registry (JSON Schema via Karapace – Avro/Protobuf deliberately not used, see ADR-0009)
 - [ ] Per-tenant partitioning and sharded ledgers
 - [ ] mTLS service mesh, Vault-based secrets, OIDC login
-- [ ] Event-sourced read models with snapshotting; CDC (Debezium) as an alternative outbox relay
+- [x] Event-sourced read models with snapshotting; CDC (Debezium) as an alternative outbox relay (ADR-0010)
 - [x] Chaos experiments with real network faults (Toxiproxy) in CI
 - [ ] Helm chart and Strimzi / CloudNativePG production profile
 

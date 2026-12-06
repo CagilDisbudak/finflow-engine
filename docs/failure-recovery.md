@@ -83,6 +83,24 @@ After all scenarios: trial balance balanced, no negative balance. Run it locally
 proxies. Note: Toxiproxy's `timeout` toxic with `timeout: 0` closes the connection immediately in 2.12, so a hung
 dependency is simulated with a 30 s latency toxic.
 
+## 6. CDC operations / CDC işletimi
+| Situation | What happens / what to do |
+|---|---|
+| Kafka Connect down | Rows stay `PENDING` (the sweeper confirms nothing); the slot retains WAL; `outbox_backlog` reports it. Restart Connect – it resumes from the slot. |
+| Connector deleted, slot kept | WAL grows until `max_slot_wal_keep_size` (2 GB) invalidates the slot → `make cdc-down` and `make cdc-up` (the new connector snapshots the PENDING rows). |
+| Switching back to the relays | `make cdc-down` (stop → delete offsets → delete connector → drop slot), then the relays publish whatever is still `PENDING`. |
+| Postgres refuses to start after `cdc-down` | A logical slot survived (`wal_level=replica` is not allowed then): start with the CDC override and run `make cdc-down` again. |
+
+## 7. Runbook: `event_sourced_balances` is HIGH / Runbook: `event_sourced_balances` HIGH
+The event-sourced model disagrees with the account service on accounts without an in-flight payment.
+1. Find the missing facts: compare `balance_movements` (account DB) with `account_events` (reporting DB) for one
+   account; if the events are still in the event log or in Kafka, replay them (`account_streams backfill` is
+   idempotent).
+2. If no event source holds that history any more, append a correction – never rewrite the stream:
+   `docker compose exec reporting-worker python manage.py account_streams correct --report <report-id>
+   --reason "<why>"` (dry run), check that the deltas make sense (internal transfers net to 0.00), then `--apply`.
+   The facts appear as *Correction* in the account's stream (reason on hover).
+
 ## Türkçe özet
 Yukarıdaki tablo her hata türünde sistemin davranışını, kurtarma yolunu ve paraya etkisini gösterir. Temel ilke:
 para hareketini doğrudan etkileyen her adım tek bir veritabanı işleminde atomiktir; servisler arası adımlar
@@ -101,3 +119,10 @@ defter DB'nin 20 sn kesilmesi, 30 sn geç yanıt veren hesap API'si (ödeme serv
 kalmaz) ve ödeme DB bağlantılarının sıfırlanması (aynı `Idempotency-Key` ile tek ödeme). Her senaryodan sonra her
 transferin tek ve dengeli kaydı, mizan dengesi ve negatif bakiye olmadığı doğrulanır. Yerelde `make chaos-up` +
 `make chaos-network`; CI bu işi her gece ve elle tetiklendiğinde çalıştırır.
+
+**CDC işletimi:** Connect çökerse satırlar PENDING kalır ve mutabakat bunu raporlar; slot WAL'ı tutar (en fazla
+2 GB). Relay'lere dönmek için `make cdc-down` (bağlayıcıları durdurur, ofsetleri ve slotları siler).
+
+**`event_sourced_balances` HIGH:** Eksik olgular hâlâ olay günlüğünde veya Kafka'daysa yeniden oynatılır; hiçbir
+kaynakta yoksa akış yeniden yazılmaz, `account_streams correct --report <id> --reason "…"` ile gerekçeli bir
+`ADJUSTED` olgusu eklenir (önce önizleme, sonra `--apply`).

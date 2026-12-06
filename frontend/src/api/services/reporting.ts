@@ -19,6 +19,8 @@ import type {
   ReportFormat,
   Statement,
   TimeseriesPoint,
+  AccountStreamEvent,
+  AccountStreamState,
 } from '../types'
 
 export const dashboardApi = {
@@ -49,6 +51,11 @@ export const reportsApi = {
     api.download('/reports/failed-payments', { format }, `failed-payments.${format}`),
   exportFraudAlerts: (format: ReportFormat, filters: QueryParams = {}) =>
     api.download('/reports/fraud-alerts', { ...stripPaging(filters), format }, `fraud-alerts.${format}`),
+  /** Event-sourced account state; ``at`` = ISO instant for time travel. / Olay kaynaklı hesap durumu. */
+  accountState: (accountId: string, at?: string) =>
+    api.get<AccountStreamState>(`/reports/accounts/${encodeURIComponent(accountId)}/state`, at ? { at } : {}),
+  accountEvents: (accountId: string, limit = 10) =>
+    api.get<ItemsResponse<AccountStreamEvent>>(`/reports/accounts/${encodeURIComponent(accountId)}/events`, { limit }),
 }
 
 export const reconciliationApi = {

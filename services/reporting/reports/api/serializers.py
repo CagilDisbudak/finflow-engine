@@ -155,3 +155,33 @@ class StatementSerializer(serializers.Serializer):
     total_credits = MoneyField()
     line_count = serializers.IntegerField()
     lines = StatementLineSerializer(many=True)
+
+
+class AccountStateSerializer(serializers.Serializer):
+    """Event-sourced account state (fold of the account stream). / Olay kaynaklı hesap durumu."""
+
+    account_id = serializers.UUIDField()
+    as_of = serializers.DateTimeField(allow_null=True)
+    currency = serializers.CharField(allow_null=True)
+    status = serializers.CharField(allow_null=True)
+    balance = serializers.DecimalField(max_digits=20, decimal_places=4)
+    available = serializers.DecimalField(max_digits=20, decimal_places=4)
+    reserved = serializers.DecimalField(max_digits=20, decimal_places=4)
+    version = serializers.IntegerField()
+    snapshot_seq = serializers.IntegerField()
+    events_replayed = serializers.IntegerField()
+    opened_at = serializers.DateTimeField(allow_null=True)
+    last_event_at = serializers.DateTimeField(allow_null=True)
+
+
+class AccountEventSerializer(serializers.Serializer):
+    seq = serializers.IntegerField()
+    kind = serializers.CharField()
+    amount = serializers.DecimalField(max_digits=20, decimal_places=4)
+    currency = serializers.CharField(allow_null=True)
+    status = serializers.CharField(allow_null=True)
+    reason = serializers.CharField(allow_null=True)
+    source_event_type = serializers.CharField()
+    source_event_id = serializers.UUIDField()
+    payment_id = serializers.UUIDField(allow_null=True)
+    occurred_at = serializers.DateTimeField()

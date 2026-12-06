@@ -3,7 +3,7 @@ SHELL := /bin/bash
 PY := .venv/bin/python
 SERVICES := identity account payment orchestrator ledger fraud notification reporting gateway
 
-.PHONY: schemas schemas-check chaos-up chaos-network up-scaled pipeline-bench load-prepare help up down logs ps seed venv test test-% lint fmt frontend-test k8s topics e2e load-100 load-500 load-1000 clean chaos-kafka-stop chaos-kafka-start
+.PHONY: cdc-up cdc-check cdc-down schemas schemas-check chaos-up chaos-network up-scaled pipeline-bench load-prepare help up down logs ps seed venv test test-% lint fmt frontend-test k8s topics e2e load-100 load-500 load-1000 clean chaos-kafka-stop chaos-kafka-start
 
 help: ## Show targets / Hedefleri göster
 	@grep -E '^[a-zA-Z0-9_%-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -71,6 +71,17 @@ chaos-up: ## Start the stack behind Toxiproxy / Sistemi Toxiproxy arkasında ba�
 
 chaos-network: ## Run the Toxiproxy network-fault scenarios / Ağ hatası senaryolarını çalıştır
 	$(PY) scripts/network_chaos.py
+
+cdc-up: ## Debezium publishes the outboxes instead of the relays / Outbox'ları relay yerine Debezium yayımlar
+	docker compose -f docker-compose.yml -f docker-compose.cdc.yml up -d --build
+
+cdc-check: ## Verify CDC publishing end to end / CDC yayınını uçtan uca doğrula
+	$(PY) scripts/cdc_check.py
+
+cdc-down: ## Back to the relays: remove connectors, drop slots / Relay'lere dön: bağlayıcıları ve slotları kaldır
+	docker compose -f docker-compose.yml -f docker-compose.cdc.yml run --rm --entrypoint python cdc-init \
+	  -m finflow_common.outbox.cdc remove --connect http://connect:8083
+	docker compose up -d --remove-orphans
 
 pipeline-bench: ## Measure settlement throughput (3,000 transfers) / Ödeme hattı hızını ölç
 	$(PY) loadtest/pipeline_bench.py --transfers 3000 --label manual

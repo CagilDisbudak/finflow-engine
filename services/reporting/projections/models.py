@@ -181,3 +181,97 @@ class DailySummary(models.Model):
 
     def __str__(self) -> str:  # pragma: no cover
         return f"{self.date} {self.currency}"
+
+
+# --------------------------------------------------------------------------------------------------
+# Event-sourced account read model (ADR-0010) / Olay kaynaklı hesap okuma modeli
+# --------------------------------------------------------------------------------------------------
+class AccountEvent(models.Model):
+    """Append-only account stream: the account-level facts derived from integration events.
+
+    Yalnızca eklenen hesap akışı: entegrasyon olaylarından türetilen hesap düzeyindeki olgular.
+    Unlike the event log (14-day retention) this store is permanent; ``seq`` is gapless per account.
+    Olay günlüğünün aksine (14 gün) bu depo kalıcıdır; ``seq`` hesap başına boşluksuzdur.
+    """
+
+    class Kind(models.TextChoices):
+        OPENED = "OPENED"  # account.created
+        STATUS = "STATUS"  # account.status_changed
+        RESERVED = "RESERVED"  # funds.reserved: available → reserved
+        RELEASED = "RELEASED"  # funds.released: reserved → available
+        DEBITED = "DEBITED"  # funds.captured (source): the reservation leaves the account
+        CREDITED = "CREDITED"  # funds.captured (destination) or funds.credited: available grows
+        # Operator correction for history that no event source holds any more (never automatic, with a reason).
+        # Hiçbir olay kaynağında kalmamış geçmiş için operatör düzeltmesi (asla otomatik, her zaman gerekçeli).
+        ADJUSTED = "ADJUSTED"
+
+    id = models.BigAutoField(primary_key=True)
+    account_id = models.UUIDField()
+    seq = models.PositiveIntegerField()
+    kind = models.CharField(max_length=16, choices=Kind.choices)
+    amount = models.DecimalField(**MONEY, default=Decimal("0"))
+    reserved_amount = models.DecimalField(**MONEY, default=Decimal("0"))  # ADJUSTED only: reserved delta
+    currency = models.CharField(max_length=3, null=True, blank=True)
+    status = models.CharField(max_length=16, null=True, blank=True)
+    reason = models.TextField(null=True, blank=True)  # ADJUSTED only
+    source_event_id = models.UUIDField()
+    source_event_type = models.CharField(max_length=100)
+    # Business identity of the fact: ``op:<operation_id>`` for funds movements – a re-sent saga command makes the
+    # account service re-emit its reply with a NEW event id but the same operation – ``opened`` for the account
+    # opening, ``event:<id>`` for status changes.
+    # Olgunun iş kimliği: fon hareketleri için ``op:<operation_id>`` (yeniden gönderilen komut, yanıtı YENİ bir
+    # event id ile ama aynı operasyonla tekrar yayımlatır), açılış için ``opened``, durum için ``event:<id>``.
+    dedupe_key = models.CharField(max_length=160)
+    payment_id = models.UUIDField(null=True, blank=True)
+    occurred_at = models.DateTimeField()
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "account_events"
+        ordering = ["account_id", "seq"]
+        constraints = [
+            models.UniqueConstraint(fields=["account_id", "seq"], name="uq_account_event_seq"),
+            # One business operation yields at most one fact of a kind per account (idempotent append).
+            # Bir iş operasyonu hesap başına bir türden en fazla bir olgu üretir (idempotent ekleme).
+            models.UniqueConstraint(fields=["account_id", "kind", "dedupe_key"], name="uq_account_event_identity"),
+        ]
+        indexes = [models.Index(fields=["account_id", "occurred_at"], name="ix_account_event_time")]
+
+    def __str__(self) -> str:  # pragma: no cover
+        return f"{self.account_id}#{self.seq} {self.kind} {self.amount}"
+
+
+class AccountStreamHead(models.Model):
+    """Last ``seq`` per account; locked while appending so concurrent workers never reuse a number.
+
+    Hesap başına son ``seq``; ekleme sırasında kilitlenir, eşzamanlı worker'lar aynı numarayı kullanamaz."""
+
+    account_id = models.UUIDField(primary_key=True)
+    last_seq = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        db_table = "account_stream_heads"
+
+    def __str__(self) -> str:  # pragma: no cover
+        return f"{self.account_id}@{self.last_seq}"
+
+
+class AccountSnapshot(models.Model):
+    """Folded state after ``seq`` events (every N events). / ``seq`` olaydan sonraki katlanmış durum (her N olayda)."""
+
+    id = models.BigAutoField(primary_key=True)
+    account_id = models.UUIDField()
+    seq = models.PositiveIntegerField()
+    state = models.JSONField()
+    # Latest occurred_at among the events it contains: usable for "as of t" when t >= this.
+    # İçerdiği olayların en geç zamanı: t >= bu ise "t anındaki durum" için kullanılabilir.
+    max_occurred_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "account_snapshots"
+        ordering = ["account_id", "-seq"]
+        constraints = [models.UniqueConstraint(fields=["account_id", "seq"], name="uq_account_snapshot_seq")]
+
+    def __str__(self) -> str:  # pragma: no cover
+        return f"{self.account_id} snapshot@{self.seq}"

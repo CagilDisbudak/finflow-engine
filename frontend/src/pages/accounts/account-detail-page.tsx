@@ -14,6 +14,7 @@ import { accountsApi } from '@/api/services/accounts'
 import { ledgerApi } from '@/api/services/ledger'
 import { reportsApi } from '@/api/services/reporting'
 import type { Account } from '@/api/types'
+import { EventSourcedCard } from '@/components/accounts/event-sourced-card'
 import { CopyButton, IdText } from '@/components/common/copy-button'
 import { DetailList } from '@/components/common/detail-list'
 import { DownloadButtons } from '@/components/common/download-buttons'
@@ -349,6 +350,7 @@ export default function AccountDetailPage() {
         </CardContent>
       </Card>
       <Movements account={account} />
+      <EventSourcedCard account={account} />
       <StatementCard account={account} />
 
       <ReasonDialog

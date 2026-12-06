@@ -653,6 +653,7 @@ export const RECON_CHECKS = [
   'outbox_backlog',
   'expired_reservations',
   'completed_without_ledger',
+  'event_sourced_balances',
 ] as const
 
 export type DiscrepancyStatus = 'OPEN' | 'ACKNOWLEDGED' | 'RESOLVED'
@@ -738,6 +739,37 @@ export interface StatementLine {
   direction: Direction
   amount: Money
   balance_after: Money
+}
+
+/** Event-sourced account state (reporting, ADR-0010). / Olay kaynaklı hesap durumu. */
+export interface AccountStreamState {
+  account_id: Uuid
+  as_of: IsoDate | null
+  currency: string | null
+  status: string | null
+  balance: Money
+  available: Money
+  reserved: Money
+  version: number
+  snapshot_seq: number
+  events_replayed: number
+  opened_at: IsoDate | null
+  last_event_at: IsoDate | null
+}
+
+export type AccountStreamKind = 'OPENED' | 'STATUS' | 'RESERVED' | 'RELEASED' | 'DEBITED' | 'CREDITED' | 'ADJUSTED'
+
+export interface AccountStreamEvent {
+  seq: number
+  kind: AccountStreamKind
+  amount: Money
+  currency: string | null
+  status: string | null
+  reason?: string | null
+  source_event_type: string
+  source_event_id: Uuid
+  payment_id: Uuid | null
+  occurred_at: IsoDate
 }
 
 export interface Statement {

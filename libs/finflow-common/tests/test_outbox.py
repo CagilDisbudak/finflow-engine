@@ -272,3 +272,18 @@ def test_failed_transaction_without_a_culprit_backs_off_every_row(session_factor
     assert relay.run_once() == 0
     with session_factory() as s:
         assert [r.attempts for r in s.execute(select(messaging.OutboxMessage)).scalars()] == [1, 1, 1]
+
+
+def test_cdc_mode_relay_never_publishes(session_factory, monkeypatch):
+    """OUTBOX_PUBLISHER=cdc: the relay publishes nothing; without a replication slot no row is marked published.
+    CDC modunda relay hiçbir şey yayımlamaz; replikasyon slotu yoksa hiçbir satır yayımlandı sayılmaz."""
+    monkeypatch.setenv("OUTBOX_PUBLISHER", "cdc")
+    with session_factory() as s, s.begin():
+        messaging.add(s, _event(1))
+    producer = InMemoryProducer()
+    relay = OutboxRelay(session_factory, messaging, producer)
+    assert relay.cdc is not None
+    assert relay.run_once() == 0
+    assert producer.messages == []
+    with session_factory() as s:
+        assert messaging.stats(s)["pending"] == 1

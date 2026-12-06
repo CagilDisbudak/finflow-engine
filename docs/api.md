@@ -223,6 +223,8 @@ Alert object / Uyarı nesnesi:
 | `GET /dashboard/kafka-lag` | staff | `{"items":[{"group","topic","lag","partitions"}], "total_lag": 0}` |
 | `GET /reports/transactions` | scoped | history (payment facts) with filters; `format=csv\|pdf` → file download |
 | `GET /reports/statements?account_id=&date_from=&date_to=&format=json\|csv\|pdf` | owner, staff | `{"account_id","currency","opening_balance","closing_balance","total_debits","total_credits","lines":[{"posted_at","reference","description","direction","amount","balance_after"}]}` |
+| `GET /reports/accounts/{id}/state?at=<iso>` | owner, staff | Event-sourced state (latest snapshot + later events; `at` = time travel): `{"account_id","as_of","currency","status","balance","available","reserved","version","snapshot_seq","events_replayed","opened_at","last_event_at"}` – olay kaynaklı durum |
+| `GET /reports/accounts/{id}/events?limit=` | owner, staff | Account stream, newest first: `{"items":[{"seq","kind":"OPENED\|STATUS\|RESERVED\|RELEASED\|DEBITED\|CREDITED","amount","currency","status","source_event_type","source_event_id","payment_id","occurred_at"}]}` – hesap akışı |
 | `GET /reports/daily-summary?date_from&date_to&format=` | staff | `{"items":[{"date","currency","payment_count","completed_count","failed_count","volume","avg_latency_ms"}]}` |
 | `GET /reports/failed-payments?format=` | staff | |
 | `GET /reports/fraud-alerts?format=` | staff | |
@@ -246,7 +248,7 @@ Alert object / Uyarı nesnesi:
 ```
 Customers receive `"scope": "customer"` and only their own figures (`kafka_consumer_lag` and `active_sagas` are `null`).
 
-Reconciliation `checks` keys: `trial_balance`, `account_vs_ledger`, `pending_payments`, `stuck_sagas`, `outbox_backlog`, `expired_reservations`, `completed_without_ledger`; each `{"status": "PASS" | "FAIL" | "ERROR", "details": {...}}`.
+Reconciliation `checks` keys: `trial_balance`, `account_vs_ledger`, `pending_payments`, `stuck_sagas`, `outbox_backlog`, `expired_reservations`, `completed_without_ledger`, `event_sourced_balances`; each `{"status": "PASS" | "FAIL" | "ERROR", "details": {...}}`.
 Discrepancy: `{"id","report_id","check","severity":"LOW|MEDIUM|HIGH|CRITICAL","resource_type","resource_id","expected","actual","message","status","reviewer_id","notes","created_at","reviewed_at"}`.
 
 ---

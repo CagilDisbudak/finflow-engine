@@ -12,6 +12,9 @@ case "$ROLE" in
       --graceful-timeout 20 --timeout 60 --access-logfile - "$@"
     ;;
   worker)
+    # First start only: build the event-sourced account streams from the retained event log (idempotent).
+    # Yalnızca ilk açılışta: olay kaynaklı hesap akışlarını saklanan olay günlüğünden oluştur (idempotent).
+    python manage.py account_streams backfill --if-empty
     exec python manage.py run_worker "$@"
     ;;
   celery)

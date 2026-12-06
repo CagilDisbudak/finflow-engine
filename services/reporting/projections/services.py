@@ -48,6 +48,7 @@ from finflow_common.events.schemas import (
 from finflow_common.logging import get_logger
 from finflow_common.messaging.errors import NonRetryableError
 
+from projections.event_sourcing import STREAM_EVENT_TYPES, record_account_events
 from projections.models import (
     AccountDirectory,
     DailySummary,
@@ -382,6 +383,11 @@ PROJECTORS: dict[str, Callable[[EventEnvelope], None]] = {
 }
 
 
+#: Every event type that updates a read model (projections + the event-sourced account streams).
+#: Bir okuma modelini güncelleyen tüm olay tipleri (projeksiyonlar + olay kaynaklı hesap akışları).
+PROJECTED_TYPES: frozenset[str] = frozenset(PROJECTORS) | STREAM_EVENT_TYPES
+
+
 def apply_projection(env: EventEnvelope) -> bool:
     """Apply the projection for ``env`` (caller provides the transaction). Returns False if none.
 
@@ -389,10 +395,14 @@ def apply_projection(env: EventEnvelope) -> bool:
     Şemaya uymayan içerikler kalıcı hatadır → ``NonRetryableError`` (DLQ).
     """
     projector = PROJECTORS.get(env.event_type)
-    if projector is None:
+    streamed = env.event_type in STREAM_EVENT_TYPES
+    if projector is None and not streamed:
         return False
     try:
-        projector(env)
+        if projector is not None:
+            projector(env)
+        if streamed:
+            record_account_events(env)
     except ValidationError as exc:
         raise NonRetryableError(f"invalid {env.event_type} payload: {exc.error_count()} error(s)") from exc
     return True

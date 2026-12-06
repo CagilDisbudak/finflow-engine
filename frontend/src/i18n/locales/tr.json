@@ -391,6 +391,30 @@
       "closeTitle": "Hesabı kapat",
       "closeBody": "Kapatma kalıcıdır ve yalnızca kullanılabilir ve rezerve bakiyeler sıfırken mümkündür.",
       "closeDone": "Hesap kapatıldı"
+    },
+    "eventSourced": {
+      "title": "Olay kaynaklı bakiye",
+      "hint": "Hesabın olay akışından katlanır (anlık görüntü + sonraki olaylar). Bakiyenin o anki hâlini görmek için bir zaman seçin.",
+      "at": "Zaman noktası",
+      "now": "Şimdi",
+      "version": "Akış sürümü",
+      "replay": "Anlık görüntü #{{seq}} + {{count}} olay yeniden oynatıldı",
+      "replayFull": "{{count}} olay yeniden oynatıldı (anlık görüntü yok)",
+      "status": "Durum",
+      "recent": "Son akış olayları",
+      "empty": "Henüz akış olayı yok",
+      "seq": "#",
+      "kind": "Olgu",
+      "source": "Kaynak olay",
+      "kinds": {
+        "OPENED": "Açıldı",
+        "STATUS": "Durum",
+        "RESERVED": "Rezerve",
+        "RELEASED": "Serbest",
+        "DEBITED": "Borç",
+        "CREDITED": "Alacak",
+        "ADJUSTED": "Düzeltme"
+      }
     }
   },
   "accountType": {
@@ -803,7 +827,8 @@
       "stuck_sagas": "Takılı sagalar",
       "outbox_backlog": "Outbox birikimi",
       "expired_reservations": "Süresi dolan rezervasyonlar",
-      "completed_without_ledger": "Defter kaydı olmadan tamamlananlar"
+      "completed_without_ledger": "Defter kaydı olmadan tamamlananlar",
+      "event_sourced_balances": "Olay kaynaklı bakiyeler"
     },
     "checkHints": {
       "trial_balance": "Para birimi başına Σ borç = Σ alacak",
@@ -812,7 +837,8 @@
       "stuck_sagas": "Hiçbir saga deneme hakkını tüketmedi",
       "outbox_backlog": "Outbox aktarıcıları geride kalmıyor",
       "expired_reservations": "Hiçbir rezervasyon süresini aşmıyor",
-      "completed_without_ledger": "Her COMPLETED ödemenin işlenmiş bir kaydı var"
+      "completed_without_ledger": "Her COMPLETED ödemenin işlenmiş bir kaydı var",
+      "event_sourced_balances": "Olay kaynaklı model hesap servisine eşit"
     }
   },
   "events": {
