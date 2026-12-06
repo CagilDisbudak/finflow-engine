@@ -10,6 +10,7 @@ Teslimat en az bir kezdir; ofset yalnızca işleyici ve veritabanı işlemi bitt
 from __future__ import annotations
 
 import json
+import os
 import random
 import signal
 import threading
@@ -218,7 +219,10 @@ class KafkaConsumerRunner:
             "group.id": group_id,
             "enable.auto.commit": False,
             "auto.offset.reset": "earliest",
-            "partition.assignment.strategy": "cooperative-sticky",
+            # "range" splits *every topic* evenly across the replicas of a group (6 partitions / 3 workers = 2 each).
+            # cooperative-sticky only balances the total count, which left a hot topic entirely on one replica.
+            # "range" her topic'i grup kopyalarına eşit böler; cooperative-sticky yalnızca toplam sayıyı dengeler.
+            "partition.assignment.strategy": os.getenv("KAFKA_PARTITION_ASSIGNMENT", "range"),
             "session.timeout.ms": 30000,
             "max.poll.interval.ms": 300000,
             "topic.metadata.refresh.interval.ms": 15000,

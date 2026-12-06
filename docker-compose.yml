@@ -67,7 +67,10 @@ services:
       FRAUD_DB_PASSWORD: ${FRAUD_DB_PASSWORD:-fraud-local-pw}
       NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-notification-local-pw}
       REPORTING_DB_PASSWORD: ${REPORTING_DB_PASSWORD:-reporting-local-pw}
-    command: ["postgres", "-c", "max_connections=400", "-c", "shared_buffers=256MB"]
+    command: ["postgres", "-c", "max_connections=400", "-c", "shared_buffers=256MB",
+              # Fewer forced checkpoints under write bursts; durability settings stay at their safe defaults.
+              # Yazma patlamalarında daha az zorunlu checkpoint; dayanıklılık ayarları güvenli varsayılanda kalır.
+              "-c", "max_wal_size=4GB", "-c", "min_wal_size=512MB"]
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
@@ -115,7 +118,9 @@ services:
     volumes: [kafka-data:/var/lib/kafka/data]
     ports: ["127.0.0.1:${KAFKA_HOST_PORT:-19094}:19094"]
     healthcheck:
-      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      # Plain TCP check: the previous CLI check started a ~250 MB JVM every 10 s, which timed out under load and
+      # added memory pressure. / Basit TCP kontrolü: eski kontrol her 10 sn'de ~250 MB'lık bir JVM başlatıyordu.
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/localhost/9092' || exit 1"]
       interval: 10s
       timeout: 10s
       retries: 20
@@ -190,6 +195,8 @@ services:
   account-worker:
     <<: *app
     healthcheck: *worker-health
+    deploy:
+      replicas: ${ACCOUNT_WORKER_REPLICAS:-1}
     image: finflow/account:local
     command: ["worker"]
     environment: *account-env
@@ -217,6 +224,8 @@ services:
   payment-worker:
     <<: *app
     healthcheck: *worker-health
+    deploy:
+      replicas: ${PAYMENT_WORKER_REPLICAS:-1}
     image: finflow/payment:local
     command: ["worker"]
     environment: *payment-env
@@ -253,6 +262,8 @@ services:
   orchestrator-worker:
     <<: *app
     healthcheck: *worker-health
+    deploy:
+      replicas: ${ORCHESTRATOR_WORKER_REPLICAS:-1}
     image: finflow/orchestrator:local
     command: ["worker"]
     environment: *orchestrator-env
@@ -279,6 +290,8 @@ services:
   ledger-worker:
     <<: *app
     healthcheck: *worker-health
+    deploy:
+      replicas: ${LEDGER_WORKER_REPLICAS:-1}
     image: finflow/ledger:local
     command: ["worker"]
     environment: *ledger-env
@@ -318,6 +331,7 @@ services:
       <<: *depends-core
       fraud: { condition: service_healthy }
     deploy:
+      replicas: ${FRAUD_WORKER_REPLICAS:-1}
       resources:
         limits:
           memory: 512m
@@ -369,6 +383,8 @@ services:
   reporting-worker:
     <<: *app
     healthcheck: *worker-health
+    deploy:
+      replicas: ${REPORTING_WORKER_REPLICAS:-1}
     image: finflow/reporting:local
     command: ["worker"]
     environment: *reporting-env

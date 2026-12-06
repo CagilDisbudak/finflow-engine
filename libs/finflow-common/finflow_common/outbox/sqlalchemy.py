@@ -12,7 +12,6 @@ SQLAlchemy servisleri için transactional outbox ve inbox.
 from __future__ import annotations
 
 import threading
-import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -32,7 +31,7 @@ from sqlalchemy import (
     update,
 )
 from sqlalchemy.dialects.postgresql import JSONB, insert
-from sqlalchemy.orm import Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy.orm import Mapped, Session, aliased, mapped_column, sessionmaker
 
 from finflow_common.chaos import Chaos
 from finflow_common.events.catalog import topic_for
@@ -40,6 +39,7 @@ from finflow_common.events.envelope import EventEnvelope
 from finflow_common.logging import get_logger
 from finflow_common.messaging.producer import OutgoingMessage, Producer
 from finflow_common.metrics import KAFKA_DUPLICATES, OUTBOX_PENDING, OUTBOX_PUBLISH_FAILURES
+from finflow_common.outbox.locking import relay_lock_key
 from finflow_common.resilience import backoff_delay
 from finflow_common.tracing import inject_headers
 
@@ -147,7 +147,8 @@ class Messaging:
 class OutboxRelay:
     """Publishes pending outbox rows to Kafka. / Bekleyen outbox kayıtlarını Kafka'ya yayımlar.
 
-    * ``SELECT … FOR UPDATE SKIP LOCKED`` allows several relay instances.
+    * Several relay instances may run (one per worker replica); a transaction-scoped advisory lock lets only one
+      of them publish at a time so events of the same key reach Kafka in commit order (see ``locking``).
     * Rows are marked ``PUBLISHED`` only after broker acknowledgement → at-least-once.
     * Failures increment ``attempts`` and push ``available_at`` with exponential backoff; after
       ``max_attempts`` the row becomes ``FAILED`` (visible to reconciliation, can be re-queued).
@@ -162,8 +163,12 @@ class OutboxRelay:
         batch_size: int = 500,
         max_attempts: int = 20,
         chaos: Chaos | None = None,
+        single_active: bool = True,
     ) -> None:
         self.session_factory = session_factory
+        self.single_active = single_active
+        self.last_failed = 0  # rows of the last round that could not be published
+        self._lock_key = relay_lock_key(messaging.service)
         self.messaging = messaging
         self.producer = producer
         self.batch_size = batch_size
@@ -173,11 +178,25 @@ class OutboxRelay:
     def run_once(self) -> int:
         model = self.messaging.OutboxMessage
         published = 0
+        self.last_failed = 0
         with self.session_factory() as session, session.begin():
+            if self.single_active and session.get_bind().dialect.name == "postgresql":
+                if not session.execute(select(func.pg_try_advisory_xact_lock(self._lock_key))).scalar():
+                    return 0  # another replica is publishing this round / başka bir kopya yayımlıyor
+            # A row whose key still has an *earlier* row waiting for its retry backoff is held back, so a later
+            # event of a payment never overtakes an earlier one after a broker outage.
+            # Aynı anahtarın daha önceki bir satırı geri çekilmedeyse sonraki satır bekletilir (sıra korunur).
+            earlier = aliased(model)
+            held_back = (
+                select(earlier.id)
+                .where(earlier.message_key == model.message_key, earlier.status == "PENDING",
+                       earlier.id < model.id, earlier.available_at > func.now())
+                .exists()
+            )
             rows = (
                 session.execute(
                     select(model)
-                    .where(model.status == "PENDING", model.available_at <= func.now())
+                    .where(model.status == "PENDING", model.available_at <= func.now(), ~held_back)
                     .order_by(model.id)
                     .limit(self.batch_size)
                     .with_for_update(skip_locked=True)
@@ -190,16 +209,12 @@ class OutboxRelay:
                 return 0
             if self.chaos is not None:
                 self.chaos.delay("outbox_delay_ms")
-            messages = [
-                OutgoingMessage(
-                    r.topic,
-                    r.message_key,
-                    _encode(r.payload),
-                    inject_headers(EventEnvelope.model_validate(r.payload).kafka_headers()),
-                    r.id,
+            messages = []
+            for r in rows:
+                env = EventEnvelope.model_validate(r.payload)  # validate once per row / satır başına tek doğrulama
+                messages.append(
+                    OutgoingMessage(r.topic, r.message_key, env.to_bytes(), inject_headers(env.kafka_headers()), r.id)
                 )
-                for r in rows
-            ]
             if self.chaos is not None and self.chaos.active("fail_publish"):
                 results: list[Exception | None] = [ConnectionError("chaos: broker unreachable") for _ in rows]
             else:
@@ -230,6 +245,7 @@ class OutboxRelay:
                 )
                 published = len(published_ids)
             if published < len(rows):
+                self.last_failed = len(rows) - published
                 log.warning("outbox_publish_partial", published=published, failed=len(rows) - published)
         return published
 
@@ -240,14 +256,20 @@ class OutboxRelay:
 
     def run_forever(self, stop_event: threading.Event, interval: float = 0.25) -> None:
         log.info("outbox_relay_started", service=self.messaging.service)
+        failures = 0
         while not stop_event.is_set():
             try:
                 n = self.run_once()
+                failed = self.last_failed > 0
             except Exception as exc:
                 log.error("outbox_relay_error", error=str(exc))
-                n = 0
-                time.sleep(2)
-            if n == 0:
+                n, failed = 0, True
+            failures = failures + 1 if (failed and n == 0) else 0
+            if failures:
+                # A replica that cannot reach the broker backs off, so it does not keep the relay lock from
+                # healthy replicas. / Broker'a ulaşamayan kopya geri çekilir; sağlıklı kopyaları engellemez.
+                stop_event.wait(min(30.0, 2.0 ** failures))
+            elif n == 0:
                 stop_event.wait(interval)
         log.info("outbox_relay_stopped", service=self.messaging.service)
 
@@ -262,6 +284,3 @@ def requeue_failed(session: Session, messaging: Messaging) -> int:
         r.available_at = func.now()
     return len(rows)
 
-
-def _encode(payload: dict[str, Any]) -> bytes:
-    return EventEnvelope.model_validate(payload).to_bytes()

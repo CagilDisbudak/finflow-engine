@@ -87,6 +87,10 @@ def fetch_all_items(client: InternalApi, path: str, params: dict[str, Any] | Non
         batch = data.get("items") or []
         items.extend(batch)
         total_pages = data.get("total_pages")
+        if total_pages is None and data.get("total") is not None:
+            # Some lists only report ``total`` (e.g. ledger balances): derive the page count, otherwise only the
+            # first page would be read. / Yalnızca ``total`` dönen listelerde sayfa sayısı hesaplanır.
+            total_pages = -(-int(data["total"]) // page_size)
         if not total_pages or page >= int(total_pages) or not batch or page >= max_pages:
             return items
         page += 1

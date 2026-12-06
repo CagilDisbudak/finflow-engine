@@ -3,7 +3,7 @@ SHELL := /bin/bash
 PY := .venv/bin/python
 SERVICES := identity account payment orchestrator ledger fraud notification reporting gateway
 
-.PHONY: load-prepare help up down logs ps seed venv test test-% lint fmt frontend-test k8s topics e2e load-100 load-500 load-1000 clean chaos-kafka-stop chaos-kafka-start
+.PHONY: up-scaled pipeline-bench load-prepare help up down logs ps seed venv test test-% lint fmt frontend-test k8s topics e2e load-100 load-500 load-1000 clean chaos-kafka-stop chaos-kafka-start
 
 help: ## Show targets / Hedefleri göster
 	@grep -E '^[a-zA-Z0-9_%-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -56,6 +56,12 @@ topics: ## Create Kafka topics against the running stack
 
 e2e: ## End-to-end checks against the running stack / Çalışan sisteme uçtan uca testler
 	$(PY) scripts/e2e_check.py
+
+up-scaled: ## Start with more worker replicas (needs ~1 GB more RAM) / Daha fazla worker kopyasıyla başlat
+	FRAUD_WORKER_REPLICAS=3 ORCHESTRATOR_WORKER_REPLICAS=3 ACCOUNT_WORKER_REPLICAS=2 PAYMENT_WORKER_REPLICAS=2 docker compose up -d
+
+pipeline-bench: ## Measure settlement throughput (3,000 transfers) / Ödeme hattı hızını ölç
+	$(PY) loadtest/pipeline_bench.py --transfers 3000 --label manual
 
 load-prepare: ## Disable rate limits for load tests / Yük testi için sınırları kapat
 	RATE_LIMIT_ENABLED=false IDENTITY_THROTTLE_ENABLED=false OTEL_SAMPLE_RATIO=0.05 docker compose up -d

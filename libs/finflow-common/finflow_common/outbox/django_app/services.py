@@ -7,12 +7,11 @@ Call ``add_to_outbox`` and ``claim_event`` inside ``transaction.atomic()``.
 from __future__ import annotations
 
 import threading
-import time
 from datetime import timedelta
 from typing import Any
 
-from django.db import IntegrityError, transaction
-from django.db.models import Count, Min
+from django.db import IntegrityError, connection, transaction
+from django.db.models import Count, Exists, Min, OuterRef
 from django.utils import timezone
 
 from finflow_common.chaos import Chaos
@@ -22,6 +21,7 @@ from finflow_common.logging import get_logger
 from finflow_common.messaging.producer import OutgoingMessage, Producer
 from finflow_common.metrics import KAFKA_DUPLICATES, OUTBOX_PENDING, OUTBOX_PUBLISH_FAILURES
 from finflow_common.outbox.django_app.models import OutboxMessage, ProcessedEvent
+from finflow_common.outbox.locking import relay_lock_key
 from finflow_common.resilience import backoff_delay
 from finflow_common.tracing import inject_headers
 
@@ -79,19 +79,36 @@ class DjangoOutboxRelay:
         batch_size: int = 500,
         max_attempts: int = 20,
         chaos: Chaos | None = None,
+        single_active: bool = True,
     ) -> None:
         self.producer = producer
         self.service = service
+        self.single_active = single_active
+        self._lock_key = relay_lock_key(service)
+        self.last_failed = 0  # rows of the last round that could not be published
         self.batch_size = batch_size
         self.max_attempts = max_attempts
         self.chaos = chaos
 
     def run_once(self) -> int:
         published = 0
+        self.last_failed = 0
         with transaction.atomic():
+            if self.single_active and connection.vendor == "postgresql":
+                with connection.cursor() as cur:
+                    cur.execute("SELECT pg_try_advisory_xact_lock(%s)", [self._lock_key])
+                    if not cur.fetchone()[0]:
+                        return 0  # another replica is publishing this round / başka bir kopya yayımlıyor
+            now = timezone.now()
+            # Hold back rows whose key has an earlier row still in retry backoff (keeps per-key order).
+            # Aynı anahtarın önceki satırı geri çekilmedeyse sonraki satır bekletilir (anahtar bazlı sıra).
+            held_back = OutboxMessage.objects.filter(
+                message_key=OuterRef("message_key"), status="PENDING", id__lt=OuterRef("id"), available_at__gt=now
+            )
             rows = list(
                 OutboxMessage.objects.select_for_update(skip_locked=True)
-                .filter(status="PENDING", available_at__lte=timezone.now())
+                .filter(status="PENDING", available_at__lte=now)
+                .exclude(Exists(held_back))
                 .order_by("id")[: self.batch_size]
             )
             if not rows:
@@ -129,21 +146,28 @@ class DjangoOutboxRelay:
                 published = OutboxMessage.objects.filter(id__in=published_ids).update(
                     status="PUBLISHED", published_at=now, last_error=None
                 )
+            self.last_failed = len(rows) - len(published_ids)
         return published
 
     def run_forever(self, stop_event: threading.Event, interval: float = 0.25) -> None:
         from django.db import close_old_connections
 
         log.info("outbox_relay_started", service=self.service)
+        failures = 0
         while not stop_event.is_set():
             # Long-running thread: recycle broken/expired connections like a request cycle would.
             # Uzun ömürlü thread: kopmuş veya süresi dolmuş bağlantıları yenile.
             close_old_connections()
             try:
                 n = self.run_once()
+                failed = self.last_failed > 0
             except Exception as exc:
                 log.error("outbox_relay_error", error=str(exc))
-                n = 0
-                time.sleep(2)
-            if n == 0:
+                n, failed = 0, True
+            failures = failures + 1 if (failed and n == 0) else 0
+            if failures:
+                # Back off so a replica that cannot reach the broker does not hold the relay lock from healthy ones.
+                # Broker'a ulaşamayan kopya geri çekilir; sağlıklı kopyaları kilitten mahrum bırakmaz.
+                stop_event.wait(min(30.0, 2.0 ** failures))
+            elif n == 0:
                 stop_event.wait(interval)

@@ -505,6 +505,7 @@ double-spending, Hypothesis property tests for the ledger, fraud, authorization 
 | End-to-end invariant checks (`make e2e`) | 30 / 30 |
 | Failure scenarios (`scripts/run_simulations.py`) | 11 / 11 |
 | Load tests | see [docs/benchmarks.md](docs/benchmarks.md) (100 users: 0 % errors, p95 16 ms) |
+| Settlement pipeline (3,000-transfer burst) | 39.6 completed TPS with 1 worker per service → 66.4 with `make up-scaled` (+68 %) |
 
 Performance numbers are only published when they were actually measured on the documented hardware –
 methodology and results in [docs/benchmarks.md](docs/benchmarks.md).

@@ -58,6 +58,9 @@ No service ever reads or writes another service's database.
 
 Every Python service also has a **worker** process (same image, different command) that runs its Kafka
 consumers and its outbox relay. `payment` and `reporting` additionally run a Celery worker with beat.
+Workers scale horizontally (`<SERVICE>_WORKER_REPLICAS`, up to the 6 partitions per topic): consumers use the
+`range` assignor so every topic is split evenly across replicas, and only one replica's outbox relay publishes at
+a time (transaction-scoped advisory lock) so per-key order is preserved.
 
 ### 2.1 Why balances live in two places
 * **Ledger Service** = financial source of truth (journal). A posting and all its lines are committed
@@ -259,6 +262,9 @@ Kafka headers mirror `event_type`, `schema_version`, `correlation_id`, plus W3C 
 ### 7.3 Delivery semantics
 * Producers: `acks=all`, `enable.idempotence=true`. Outbox relay publishes rows in id order, marks them
   published only after broker acknowledgement, and stops a batch at the first failure (preserves order).
+  With several worker replicas only one relay publishes at a time (`pg_try_advisory_xact_lock` per service),
+  so batches never overlap and a later event of a payment cannot overtake an earlier one; a replica whose
+  broker connection fails backs off so a healthy replica takes over.
 * Consumers: manual commit **after** the handler's DB transaction commits → at-least-once delivery.
 * Idempotent consumers: each handler runs `INSERT INTO processed_events(consumer, event_id) … ON
   CONFLICT DO NOTHING` inside its business transaction; duplicates are skipped and acknowledged.
@@ -450,6 +456,9 @@ finflow-engine/
   tek başına "tam olarak bir kez iş etkisi" sağlamaz; bu, inbox tablosu ve doğal benzersiz anahtarlarla
   (referans, operation_id) elde edilir. Hatalı mesajlar üstel geri çekilmeli retry topic'ine, azami
   denemeden sonra DLQ'ya gider.
+* **Ölçekleme:** Worker'lar yatay ölçeklenir (`<SERVİS>_WORKER_REPLICAS`, topic başına 6 partition'a kadar).
+  Tüketiciler `range` atamasıyla her topic'i kopyalara eşit böler; outbox relay'lerinden aynı anda yalnızca biri
+  yayımlar (servis başına işlem kapsamlı advisory lock), böylece anahtar bazlı sıralama korunur.
 * **Tutarlılık sınırları:** Defter kaydı, rezervasyon/tahsil, ödeme oluşturma ve saga durumu kendi
   veritabanlarında güçlü (atomik) tutarlılığa sahiptir; servisler arası akış, raporlar, bildirimler ve
   projeksiyonlar nihai (eventual) tutarlıdır.

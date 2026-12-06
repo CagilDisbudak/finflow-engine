@@ -1,0 +1,46 @@
+{
+  "label": "v3-f3-o3-a2-p2",
+  "run": "55db1944",
+  "at": "2026-12-06 13:06:58",
+  "customers": 20,
+  "transfers": 3000,
+  "concurrency": 32,
+  "accepted": 3000,
+  "accept_rate_per_s": 289.7,
+  "rejected": {},
+  "final_status": {
+    "COMPLETED": 3000
+  },
+  "completed": 3000,
+  "completed_tps_overall": 66.43,
+  "completed_tps_peak_10s": 162.3,
+  "saga_latency_s": {
+    "p50": 31.26,
+    "p95": 35.78,
+    "max": 36.12
+  },
+  "max_lag_by_group": {
+    "reporting-service": 98107,
+    "fraud-service": 5267,
+    "orchestrator-service": 2256,
+    "payment-service": 387,
+    "identity-service": 344,
+    "account-service": 80,
+    "notification-service": 12,
+    "ledger-service": 4
+  },
+  "avg_cpu_percent": {
+    "postgres": 182.6,
+    "orchestrator-worker": 63.9,
+    "fraud-worker-2": 56.4,
+    "kafka": 54.5,
+    "fraud-worker-3": 52.3,
+    "reporting-worker": 51.2,
+    "orchestrator-worker-3": 49.7,
+    "fraud-worker": 49.5,
+    "orchestrator-worker-2": 48.0,
+    "payment-worker": 45.3,
+    "account-worker-2": 42.4,
+    "account-worker": 37.9
+  }
+}

@@ -55,7 +55,12 @@ Açıklama: `[x]` tamamlandı ve test edildi · `[~]` uygulandı, kısmen doğru
 ## Phase 9 – Testing & load testing / Test ve yük testi
 - [x] Unit, integration, API, E2E, invariant, idempotency, concurrency, saga, outbox, duplicate event, fraud, authorization, recovery tests
 - [x] Locust scenarios (100 / 500 / 1000 users) measured – docs/benchmarks.md
-- [ ] Raise settlement-pipeline throughput under concurrent load (worker replicas, handler batching) – see benchmarks §5
+- [x] Raise settlement-pipeline throughput: horizontally scalable workers (`*_WORKER_REPLICAS`, `make up-scaled`),
+      `range` partition assignment, single-active outbox relay (advisory lock) with per-key order kept after broker
+      outages, relay backoff, lighter Kafka healthcheck, WAL tuning – 39.6 → 66.4 completed TPS (+68 %), see
+      benchmarks "Settlement pipeline scaling" / ödeme hattı ölçeklendi
+- [ ] Next throughput step: handler batching (several messages per transaction), batched reporting projection,
+      separate PostgreSQL instances per service in a production profile (Postgres is the next shared bottleneck)
 
 ## Phase 10 – Documentation & GitHub / Dokümantasyon ve GitHub
 - [x] README (EN) + README.tr.md, diagrams, demo walkthrough, screenshots
@@ -75,3 +80,6 @@ Açıklama: `[x]` tamamlandı ve test edildi · `[~]` uygulandı, kısmen doğru
 | 2026-12-05 | Load-test fixes: bulk outbox UPDATE + batch 500, async offset commits, saga step timeout 45 s, Jaeger memory cap, configurable trace sampling. |
 | 2026-12-05 | `CHAOS_REDIS_URL` wins over service Redis URLs so every service sees gateway-written fault flags. |
 | 2026-12-05 | Shared-library fixes found by tests: DRF circular import, `require_roles` under postponed annotations, Decimal→float in FastAPI dict responses, DB clock for outbox backoff. |
+| 2026-12-06 | Worker replicas via compose `deploy.replicas`; consumers use the `range` assignor (cooperative-sticky left a hot topic on one replica). |
+| 2026-12-06 | Outbox relay is single-active per service (transaction-scoped advisory lock) and holds back later rows of a key whose earlier row is in backoff – per-key order beats parallel publishing; one relay publishes several hundred msg/s. |
+| 2026-12-06 | Default replicas stay at 1 (memory: ~150 MB per worker); `make up-scaled` for 3/3/2/2. |

@@ -63,19 +63,75 @@ Checked directly in the databases after the runs (and the backlog had drained):
    (still at-least-once) with a final synchronous commit on shutdown.
 4. **Trace store memory (fixed).** Jaeger's in-memory store reached ~700 MB with 100 % sampling and was restarted,
    briefly stalling the shared VM. Capped (`MEMORY_MAX_TRACES`, 768 MB limit) and sampling made configurable.
-5. **Still open – settlement pipeline throughput under concurrent load.** With one worker per service and
+5. **Settlement pipeline throughput (addressed 2026-12-06, see the next section).** With one worker per service and
    single-threaded handlers, completed transfers plateau at ≈ 16/s while the API accepts 80+/s, so a backlog forms
    and saga latency grows to minutes. Money stays safe (accepted payments are idempotent and complete later).
    Next steps: more worker replicas per consumer group (topics have 6 partitions; scaling fraud/reporting workers
    was demonstrated to drain lag), batching inside handlers, avoiding double envelope validation in the relay, and a
    partial index on `outbox_messages(id) WHERE status='PENDING'`.
+   → Worker replicas are now supported and measured below (+68 % completed TPS); envelope validation is done once.
 6. **Password hashing during registration.** PBKDF2 with 1,000,000 iterations costs ~0.5 s CPU per registration;
    bursts of hundreds of registrations dominate the P99 at 500–1000 users. This is intentional security cost.
 7. **1,000 users** saturate this shared machine: 5.3 % errors (gateway 503/504 from circuit breakers and timeouts).
+
+## Settlement pipeline scaling (2026-12-06) / Ödeme hattı ölçekleme
+**Method.** `loadtest/pipeline_bench.py` isolates the asynchronous pipeline: 20 funded synthetic customers fire
+**3,000 transfers as fast as the API accepts them** (≈ 290–330 accepted/s), fraud forced to APPROVE so every
+transfer runs the full saga, then the payment database is polled until all are terminal. Kafka consumer lag per
+group and container CPU are sampled every ~10 s. Raw JSON: `loadtest/results/pipeline/`.
+**Environment.** Same laptop, Docker VM 12 vCPU / 7.7 GB, **no other stack running** (yesterday's runs shared the VM
+with an unrelated ~20-container stack, and Locust ran on the same machine). Rate limits off, 5 % trace sampling.
+
+| Worker replicas (fraud / orchestrator / account / payment) | Workers | Completed TPS¹ | Peak 10-s TPS | Saga latency p50 / p95² | All 3,000 completed |
+|---|---|---|---|---|---|
+| 1 / 1 / 1 / 1 | 8 | **39.6** | 94 | 52 s / 66 s | ✅ |
+| 2 / 2 / 1 / 1 | 10 | **56.6** (+43 %) | 162 | 40 s / 44 s | ✅ |
+| 3 / 3 / 2 / 2 | 14 | **66.4** (+68 %) | 162 | 31 s / 36 s | ✅ |
+| 3 / 3 / 2 / 2, final relay (hold-back) | 14 | **62.0** | – | 34 s / 38 s | ✅ (0 ordering retries, e2e 29/30³) |
+
+¹ completed transfers ÷ (last completion − first creation). Run-to-run variance at the same configuration was
+≈ ±5 TPS (two other 1-replica runs: 37.7 and 48.5). ² For a burst of 3,000 transfers accepted within ~10 s, so this
+is mostly queueing time, not per-payment processing time (an idle pipeline completes a transfer in ~2–3 s).
+³ The one failing end-to-end check is reconciliation correctly reporting 30 orchestrator outbox rows that became
+`FAILED` while Kafka was being OOM-killed (see below); their 28 sagas had all completed through resends.
+
+**Why one replica plateaus.** Average handler time per transfer (Prometheus): fraud ≈ 19 ms (evaluation 9.5 ms +
+~5 status-change projections) and orchestrator ≈ 24 ms (7 replies × ~3.4 ms) → ≈ 40–50 transfers/s per
+single-threaded worker, exactly the measured ceiling.
+
+**What had to be fixed before replicas helped** (the first scaled attempt was *slower*, 30.7 TPS):
+1. **Partition assignment.** `cooperative-sticky` balances only the total partition count, so a second payment
+   worker received no `payment.commands` partition at all. Consumers now use `range` (configurable via
+   `KAFKA_PARTITION_ASSIGNMENT`), which splits every topic evenly (6 partitions / 3 replicas = 2 each).
+2. **Publish order with several relays.** `SKIP LOCKED` let two relay replicas publish different batches at once,
+   so `PROCESSING` could reach the payment service before `FUNDS_RESERVED` ("Invalid transition" retries). The relay
+   now takes a per-service transaction-scoped advisory lock: one relay publishes at a time, any replica takes over.
+3. **Order after a broker outage.** A row in retry backoff no longer gets overtaken by later rows of the same key.
+4. **A relay that cannot reach Kafka backs off** (2 s … 30 s) instead of grabbing the lock every 250 ms.
+5. **Kafka healthcheck** no longer starts a ~250 MB JVM every 10 s (plain TCP check), and Postgres
+   `max_wal_size` is 4 GB (20 of 63 checkpoints had been forced by WAL volume); durability settings unchanged.
+6. **Reconciliation false positives.** The ledger balance list reports only `total`, so reconciliation read only
+   the first 100 ledger accounts and flagged every other account as a mismatch once there were >100 accounts.
+   A direct database comparison showed **0 mismatches across all 432 accounts**; the pager now derives the page count.
+
+**Memory is the practical limit on this machine.** Each extra worker needs ~150 MB. With the other stack running
+(VM ≈ 300 MB free) even two extra replicas made the kernel OOM-kill Kafka (16 restarts, no clean shutdown) and a
+Postgres backend; those runs were discarded. Nothing was lost: afterwards every saga was terminal, the trial
+balance was balanced and account vs. ledger balances matched.
+
+**Next bottleneck.** With 14 workers Postgres CPU rose from 110 % to 183 % while per-worker CPU fell, i.e. the single
+PostgreSQL instance that hosts all eight service databases is becoming the shared limit. Next steps: handler
+batching (several messages per transaction), batching the reporting projection (it lags by 65–98 k messages under a
+burst, outside the critical path), and separate database instances per service in a production profile.
 
 ## Türkçe özet
 Tek bir dizüstü bilgisayarda (Docker VM başka bir yığınla paylaşımlı) 100 kullanıcıda %0 hata, p95 16 ms ve saniyede
 16 tamamlanan transfer ölçüldü. 500 kullanıcıda outbox relay darboğazı bulundu ve giderildi: hata oranı %0,5'ten
 %0'a, p99 5,2 sn'den 0,97 sn'ye indi. API katmanı saniyede 80+ ödemeyi kabul edebiliyor; asenkron uzlaşma hattı ise
-eşzamanlı yük altında saniyede ~16 transferde doyuyor ve bir birikim oluşuyor. Para güvenliği yük altında da
+eşzamanlı yük altında saniyede ~16 transferde doyuyordu. 2026-12-06'da worker kopyaları desteklendi: yalnızca ödeme
+hattını ölçen testte (3.000 transfer) tamamlanan transfer hızı 1 kopyada 39,6/sn, fraud ve orchestrator ×2'de
+56,6/sn, ×3 (account ve payment ×2) ile 66,4/sn oldu (+%68). Bunun için partition ataması `range` yapıldı, outbox
+relay'leri advisory lock ile tek aktif hale getirildi (sıra korunur) ve mutabakatın 100'den fazla hesapta yanlış
+uyuşmazlık bildirmesine yol açan sayfalama hatası düzeltildi. Sıradaki darboğaz, tüm servis veritabanlarını
+barındıran tek PostgreSQL örneği. Para güvenliği yük altında da
 korundu: aynı anahtara birden fazla ödeme 0, dengesiz yevmiye kaydı 0. 1000 kullanıcı bu makineyi doyuruyor (%5,3 hata).

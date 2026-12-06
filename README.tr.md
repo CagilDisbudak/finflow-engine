@@ -517,6 +517,7 @@ defter için Hypothesis özellik testleri, dolandırıcılık, yetkilendirme ve 
 | Uçtan uca değişmez kontrolleri (`make e2e`) | 30 / 30 |
 | Hata senaryoları (`scripts/run_simulations.py`) | 11 / 11 |
 | Yük testleri | bkz. [docs/benchmarks.md](docs/benchmarks.md) (100 kullanıcı: %0 hata, p95 16 ms) |
+| Ödeme hattı (3.000 transferlik patlama) | servis başına 1 worker ile saniyede 39,6 tamamlanan transfer → `make up-scaled` ile 66,4 (+%68) |
 
 Performans rakamları yalnızca belgelenen donanımda gerçekten ölçüldüyse yayınlanır – yöntem ve sonuçlar:
 [docs/benchmarks.md](docs/benchmarks.md).

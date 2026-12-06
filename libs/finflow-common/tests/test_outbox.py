@@ -90,3 +90,112 @@ def test_inbox_claims_once_even_concurrently(session_factory):
     assert results.count(True) == 1
     with session_factory() as s, s.begin():
         assert messaging.claim(s, "consumer-b", env) is True  # different consumer group
+
+
+def test_only_one_relay_publishes_at_a_time(session_factory):
+    """With several worker replicas, a second relay skips the round while the first holds the advisory lock.
+
+    Birden çok worker kopyasında ikinci relay, ilki kilidi tutarken turu atlar (yayın sırası korunur).
+    """
+    from finflow_common.outbox.locking import relay_lock_key
+
+    with session_factory() as s, s.begin():
+        for i in range(3):
+            messaging.add(s, _event(i))
+    producer = InMemoryProducer()
+    relay = OutboxRelay(session_factory, messaging, producer)
+    with session_factory() as holder, holder.begin():
+        # Simulate another replica in the middle of a batch. / Parti ortasındaki başka bir kopyayı taklit et.
+        assert holder.execute(select(func.pg_try_advisory_xact_lock(relay_lock_key("test-service")))).scalar()
+        assert relay.run_once() == 0
+        assert producer.messages == []
+    assert relay.run_once() == 3  # lock released at commit → this replica takes over at once
+    assert [m.key for m in producer.messages] == ["k0", "k1", "k2"]
+
+
+def test_concurrent_relays_keep_per_key_order(session_factory):
+    """Two relays racing over many small batches still publish every event exactly once and in id order."""
+    with session_factory() as s, s.begin():
+        for i in range(60):
+            messaging.add(s, _event(i % 3))
+    import random
+    import time
+
+    class SlowBroker(InMemoryProducer):
+        """Random broker latency so that two in-flight batches really overlap. / Partilerin çakışması için gecikme."""
+
+        def publish_batch(self, messages, timeout=15.0):
+            time.sleep(random.uniform(0, 0.01))
+            return super().publish_batch(messages, timeout)
+
+    producer = SlowBroker()
+    relays = [OutboxRelay(session_factory, messaging, producer, batch_size=4) for _ in range(2)]
+    barrier = threading.Barrier(2)
+
+    def drain(relay):
+        barrier.wait()
+        idle = 0
+        while idle < 20:
+            idle = 0 if relay.run_once() else idle + 1
+
+    threads = [threading.Thread(target=drain, args=(r,)) for r in relays]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(producer.messages) == 60
+    for key in ("k0", "k1", "k2"):
+        refs = [m.ref for m in producer.messages if m.key == key]
+        assert refs == sorted(refs)  # outbox ids of one key are published in commit order
+
+
+def test_relay_lock_key_is_stable_and_per_service():
+    from finflow_common.outbox.locking import relay_lock_key
+
+    assert relay_lock_key("payment-service") == relay_lock_key("payment-service")
+    assert relay_lock_key("payment-service") != relay_lock_key("orchestrator-service")
+    assert -(2**63) <= relay_lock_key("x") < 2**63
+
+
+def test_relay_backs_off_while_the_broker_is_unreachable(session_factory):
+    """A replica that cannot publish retries 1-2 times in 3 s instead of ~12 times (it would hog the relay lock)."""
+    with session_factory() as s, s.begin():
+        for i in range(50):  # fresh rows keep becoming due, so only the relay's own backoff limits the rounds
+            messaging.add(s, _event(i))
+    attempts = []
+
+    class DeadBroker(InMemoryProducer):
+        def publish_batch(self, messages, timeout=15.0):
+            attempts.append(len(messages))
+            return [ConnectionError("broker unreachable") for _ in messages]
+
+    relay = OutboxRelay(session_factory, messaging, DeadBroker(), batch_size=5)
+    stop = threading.Event()
+    t = threading.Thread(target=relay.run_forever, args=(stop, 0.25))
+    t.start()
+    stop.wait(3)
+    stop.set()
+    t.join(5)
+    assert 1 <= len(attempts) <= 2
+
+
+def test_later_event_of_a_key_waits_while_an_earlier_one_backs_off(session_factory):
+    """After a broker hiccup the earlier event of a payment is in retry backoff: its later events must wait,
+    other keys keep flowing. / Önceki olay geri çekilmedeyken aynı anahtarın sonraki olayları bekler."""
+    with session_factory() as s, s.begin():
+        messaging.add(s, _event(1))  # k1 – first event, will be in backoff
+        messaging.add(s, _event(1))  # k1 – second event, must not overtake
+        messaging.add(s, _event(2))  # k2 – unrelated key
+    with session_factory() as s, s.begin():
+        first = s.execute(select(messaging.OutboxMessage).order_by(messaging.OutboxMessage.id)).scalars().first()
+        first.attempts = 1
+        first.available_at = func.now() + timedelta(minutes=5)
+    producer = InMemoryProducer()
+    relay = OutboxRelay(session_factory, messaging, producer)
+    assert relay.run_once() == 1
+    assert [m.key for m in producer.messages] == ["k2"]
+    with session_factory() as s, s.begin():
+        s.get(messaging.OutboxMessage, first.id).available_at = func.now() - timedelta(seconds=1)
+    assert relay.run_once() == 2
+    assert [m.key for m in producer.messages] == ["k2", "k1", "k1"]
+    assert [m.ref for m in producer.messages[1:]] == sorted(m.ref for m in producer.messages[1:])

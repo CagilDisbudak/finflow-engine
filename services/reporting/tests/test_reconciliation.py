@@ -518,3 +518,15 @@ def test_internal_errors_are_reported_per_check(monkeypatch):
     report = ReconciliationService(clients).run()
     assert checks(report)["stuck_sagas"] == "ERROR"
     assert "CIRCUIT_OPEN" in report.checks["stuck_sagas"]["details"]["error"]
+
+
+def test_fetch_all_items_uses_total_when_total_pages_is_missing():
+    """The ledger balances list reports only ``total``; every page must still be read (regression: >100 accounts
+    were reported as mismatches). / Yalnızca ``total`` dönen listede tüm sayfalar okunmalı."""
+    rows = [f"acc{i}" for i in range(250)]
+
+    def page(p):
+        start = (p["page"] - 1) * p["page_size"]
+        return {"items": rows[start:start + p["page_size"]], "total": len(rows), "mismatched": 0}
+
+    assert fetch_all_items(FakeClient({"/balances": page}), "/balances", page_size=100) == rows
