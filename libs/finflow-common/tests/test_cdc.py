@@ -82,6 +82,17 @@ def test_ticks_are_throttled():
     assert len(sweeper.checkpoints) == 1
 
 
+def test_the_first_tick_runs_on_a_freshly_booted_host(monkeypatch):
+    """monotonic() counts from boot: a CI runner up for 20 s must not throttle the first tick (min_interval 60).
+    Yeni açılmış makinede ilk tur kısılmamalı."""
+    monkeypatch.setattr("finflow_common.outbox.cdc.time.monotonic", lambda: 20.0)
+    db = FakeDb()
+    db.slot_lsn, db.rows = "0/0", {1: "PENDING"}
+    sweeper = CdcSweeper(db, "ledger-service", min_interval=60)
+    sweeper.tick()
+    assert len(sweeper.checkpoints) == 1
+
+
 def test_connector_routes_the_outbox_row_and_drops_heartbeats():
     cfg = connector_config("payment-service", "finflow_payment")
     assert cfg["slot.name"] == slot_name("payment-service") == "finflow_payment_service_outbox"

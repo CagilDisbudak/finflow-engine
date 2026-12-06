@@ -89,8 +89,10 @@ class CdcSweeper:
         self.min_interval = min_interval
         self.checkpoints: deque[_Checkpoint] = deque()
         self._known: set[int] = set()
-        self._last_tick = 0.0
-        self._warned_at = 0.0
+        # -inf, not 0: monotonic() counts from boot, so on a host up for less than min_interval the first tick would
+        # be skipped. / -inf: monotonic() açılıştan sayar; yeni açılmış makinede ilk tur atlanmasın.
+        self._last_tick = float("-inf")
+        self._warned_at = float("-inf")
         self.last_failed = 0
 
     def tick(self, force: bool = False) -> int:

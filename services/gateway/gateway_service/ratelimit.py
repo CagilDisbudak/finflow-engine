@@ -91,7 +91,7 @@ class RateLimiter:
         self.prefix = f"{settings.redis_key_prefix}:rl"
         self._script = redis.register_script(SLIDING_WINDOW_LUA)
         self._breaker = CircuitBreaker("redis-ratelimit", service="gateway", failure_threshold=3, recovery_timeout=5)
-        self._last_failure_log = 0.0
+        self._last_failure_log = float("-inf")  # monotonic() counts from boot / açılıştan sayar
         self._failure_log_interval = failure_log_interval
         window = settings.rate_limit_window_seconds
         self.policies = {

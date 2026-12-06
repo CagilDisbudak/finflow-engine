@@ -44,7 +44,7 @@ class RecoveryService:
         self.session_factory = session_factory
         self.settings = saga_service.settings
         self.clock = clock or saga_service.clock
-        self._last_gauge = 0.0
+        self._last_gauge = float("-inf")  # monotonic() counts from boot / açılıştan sayar
 
     def run_once(self) -> RecoveryResult:
         result = RecoveryResult()
