@@ -15,6 +15,7 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, PlainSerializer, field_validator, model_validator
 
+from finflow_common.fx import FxRateValue
 from finflow_common.money import CurrencyCode, MoneyError, format_amount, parse_amount
 from payment_service.domain.rules import normalize_account_number
 
@@ -50,6 +51,8 @@ class TransferRequest(_Request):
     currency: CurrencyCode
     description: str | None = Field(default=None, max_length=255)
     scheduled_for: datetime | None = None
+    #: Required when the destination account has another currency. / Hedef hesap başka para birimindeyse zorunlu.
+    fx_quote_id: uuid.UUID | None = None
 
     @field_validator("destination_account_number")
     @classmethod
@@ -90,3 +93,13 @@ class ReverseRequest(_Request):
 
 class CancelRequest(_Request):
     reason: str | None = Field(default=None, max_length=500)
+
+
+class FxQuoteRequest(_Request):
+    source_currency: CurrencyCode
+    destination_currency: CurrencyCode
+    amount: StrictAmount  # in the source currency / kaynak para biriminde
+
+
+class FxRateUpdate(_Request):
+    mid_rate: FxRateValue  # units of the currency per 1 USD / 1 USD karşılığı birim

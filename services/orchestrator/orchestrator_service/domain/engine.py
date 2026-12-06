@@ -116,12 +116,15 @@ class _Draft:
         self.commands.append(Emit("payment.transition_status", cmd.model_dump(mode="json"),
                                   str(self.state.payment_id)))
 
-    def notify(self, customer_id: uuid.UUID | None, template: str, **params: Any) -> None:
+    def notify(self, customer_id: uuid.UUID | None, template: str, *, receiving: bool = False,
+               **params: Any) -> None:
+        """``receiving=True`` uses the amount the destination account sees (FX transfers). / Alıcının tutarı."""
         if customer_id is None:
             return
         c = self.ctx
-        base = {"payment_type": str(c.payment_type), "amount": format_amount(c.amount, c.currency),
-                "currency": c.currency}
+        amount, currency = c.destination_money if receiving else (c.amount, c.currency)
+        base = {"payment_type": str(c.payment_type), "amount": format_amount(amount, currency),
+                "currency": currency}
         msg = NotificationRequested(customer_id=customer_id, template=template, payment_id=self.state.payment_id,
                                     params=jsonable({**base, **{k: v for k, v in params.items() if v is not None}}))
         self.commands.append(Emit("notification.requested", msg.model_dump(mode="json"), str(customer_id)))
@@ -172,7 +175,10 @@ def start_payment_saga(request: PaymentRequested, *, saga_id: uuid.UUID, now: da
                       currency=request.currency, requested_at=request.requested_at,
                       source_account_id=request.source_account_id,
                       destination_account_id=request.destination_account_id, description=request.description,
-                      original_payment_id=request.original_payment_id)
+                      original_payment_id=request.original_payment_id,
+                      destination_amount=request.destination_amount,
+                      destination_currency=request.destination_currency, fx_rate=request.fx_rate,
+                      fx_mid_rate=request.fx_mid_rate)
     state = SagaState(saga_id=saga_id, payment_id=request.payment_id, saga_type=saga_type,
                       status=SagaStatus.RUNNING, current_step=flow.steps[0].step, context=ctx)
     draft = _Draft(state, reply_event_id=event_id)
@@ -200,7 +206,9 @@ def start_reversal_saga(request: PaymentReversalRequested, *, saga_id: uuid.UUID
                       destination_account_id=request.destination_account_id,
                       original_ledger_reference=request.ledger_reference, reversal_reason=request.reason,
                       requested_by=request.requested_by, source_customer_id=source_customer_id,
-                      destination_customer_id=destination_customer_id)
+                      destination_customer_id=destination_customer_id,
+                      destination_amount=request.destination_amount,
+                      destination_currency=request.destination_currency)
     state = SagaState(saga_id=saga_id, payment_id=request.payment_id, saga_type=SagaType.REVERSAL,
                       status=SagaStatus.RUNNING, current_step=flow.steps[0].step, context=ctx)
     draft = _Draft(state, reply_event_id=event_id)
@@ -480,7 +488,7 @@ def _complete(draft: _Draft) -> None:
         draft.transition(PaymentStatus.REVERSED, SagaStep.COMPLETE, reason=c.reversal_reason)
         draft.notify(c.initiator_id, "PAYMENT_REVERSED", reason=c.reversal_reason)
         if c.destination_customer_id and c.destination_customer_id != c.initiator_id:
-            draft.notify(c.destination_customer_id, "PAYMENT_REVERSED", reason=c.reversal_reason)
+            draft.notify(c.destination_customer_id, "PAYMENT_REVERSED", receiving=True, reason=c.reversal_reason)
         draft.record(SagaStep.COMPLETE, StepStatus.SUCCEEDED, details={"reversal_reference":
                                                                          reversal_reference(s.payment_id)})
         return
@@ -488,7 +496,7 @@ def _complete(draft: _Draft) -> None:
     draft.transition(PaymentStatus.COMPLETED, SagaStep.COMPLETE, ledger_ref=ref)
     draft.notify(c.initiator_id, "PAYMENT_COMPLETED", ledger_reference=ref)
     if c.destination_customer_id and c.destination_customer_id != c.initiator_id:
-        draft.notify(c.destination_customer_id, "PAYMENT_RECEIVED", ledger_reference=ref)
+        draft.notify(c.destination_customer_id, "PAYMENT_RECEIVED", receiving=True, ledger_reference=ref)
     draft.record(SagaStep.COMPLETE, StepStatus.SUCCEEDED, details={"ledger_reference": ref})
 
 

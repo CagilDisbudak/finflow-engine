@@ -208,6 +208,9 @@ def _merge_payment_identity(row: PaymentFact, p: PaymentRequested | PaymentLifec
     if row.amount is None:
         row.amount = p.amount
     row.currency = row.currency or p.currency
+    if row.destination_amount is None and p.destination_amount is not None:
+        row.destination_amount = p.destination_amount
+        row.destination_currency = p.destination_currency
     row.initiator_id = row.initiator_id or p.initiator_id
     row.source_account_id = row.source_account_id or p.source_account_id
     row.destination_account_id = row.destination_account_id or p.destination_account_id
@@ -291,7 +294,7 @@ def apply_ledger_posted(env: EventEnvelope) -> None:
                 reference=lp.reference,
                 entry_type=str(lp.entry_type),
                 payment_id=payment_id,
-                currency=lp.currency,
+                currency=line.currency or lp.currency,  # FX entries carry a currency per line
                 account_ref=line.account_ref,
                 ledger_account_id=line.ledger_account_id,
                 customer_id=customer,

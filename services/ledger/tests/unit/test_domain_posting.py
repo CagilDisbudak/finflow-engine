@@ -88,7 +88,7 @@ def test_invalid_header_rejected(kwargs, code):
 def test_unbalanced_details_are_strings():
     with pytest.raises(PostingRejected) as err:
         validate_entry(_spec([("a", D, "10.00"), ("b", C, "5.00")]))
-    assert err.value.details == {"total_debits": "10.00", "total_credits": "5.00"}
+    assert err.value.details == {"currency": "USD", "total_debits": "10.00", "total_credits": "5.00"}
     assert "UNBALANCED_ENTRY" in str(err.value)
 
 

@@ -234,7 +234,8 @@ def test_migration_downgrade_and_upgrade_roundtrip():
             assert set(inspect(engine).get_table_names()) <= {"alembic_version"}
             command.upgrade(cfg, "head")
             with engine.connect() as conn:
-                assert conn.execute(text("SELECT count(*) FROM ledger_accounts")).scalar() == 4
+                # 4 SYSTEM:CASH + 4 SYSTEM:FX + 4 SYSTEM:FX_REVENUE + FX_REVAL:USD + FX_PNL:USD
+                assert conn.execute(text("SELECT count(*) FROM ledger_accounts")).scalar() == 14
                 triggers = set(conn.execute(text(
                     "SELECT tgname FROM pg_trigger WHERE NOT tgisinternal")).scalars())
             assert {"trg_journal_entries_forbid_mutation", "trg_journal_lines_forbid_mutation",

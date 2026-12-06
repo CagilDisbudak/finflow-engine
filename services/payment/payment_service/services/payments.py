@@ -36,9 +36,10 @@ from payment_service import SERVICE_NAME
 from payment_service.config import Settings
 from payment_service.domain import rules
 from payment_service.domain.state_machine import CANCELLATION_REQUEST_STATUSES
-from payment_service.models import Payment
+from payment_service.models import FxQuote, Payment
 from payment_service.repositories import PaymentListCriteria, PaymentRepository
 from payment_service.services import events
+from payment_service.services import fx as fx_service
 from payment_service.services.accounts import AccountInfo, AccountResolver
 from payment_service.services.idempotency import IdempotencyScope, IdempotencyService, IdempotentResult
 from payment_service.services.lifecycle import PaymentLifecycle
@@ -96,6 +97,36 @@ class PaymentApplicationService:
         self.messaging = messaging
         self.chaos = chaos
 
+    # ================================================================== FX rate book and quotes
+    def fx_rates(self) -> dict[str, Any]:
+        with self.session_factory() as session:
+            return fx_service.rates_view(session, self.settings.fx_spread_bps)
+
+    def create_fx_quote(self, ctx: RequestContext, *, source_currency: str, destination_currency: str,
+                        amount: Decimal) -> dict[str, Any]:
+        """Price a cross-currency amount for the calling customer. / Müşteri için dövizli tutarı fiyatlar."""
+        self._require_customer(ctx.principal, "Only customers can request FX quotes")
+        with self.session_factory() as session, session.begin():
+            row = fx_service.create_quote(
+                session, customer_id=ctx.principal.user_id, source_currency=source_currency,
+                destination_currency=destination_currency, amount=amount, spread_bps=self.settings.fx_spread_bps,
+                ttl_seconds=self.settings.fx_quote_ttl_seconds, now=utcnow())
+            session.flush()
+            return fx_service.quote_view(row)
+
+    def set_fx_rate(self, ctx: RequestContext, currency: str, mid_rate: Decimal) -> dict[str, Any]:
+        """Admin changes a mid rate (audited). / Yönetici orta kuru değiştirir (denetlenir)."""
+        with self.session_factory() as session, session.begin():
+            old = fx_service.current_rates(session).get(currency)
+            row = fx_service.set_rate(session, currency, mid_rate, actor=ctx.actor, now=utcnow())
+            self.messaging.add(session, audit_event(
+                service=SERVICE_NAME, action="fx.rate.update", resource_type="fx_rate", resource_id=row.currency,
+                principal=ctx.principal, ip=ctx.ip,
+                details={"currency": row.currency, "old_mid_per_usd": f"{old:f}" if old is not None else None,
+                         "new_mid_per_usd": f"{row.mid_per_usd:f}"}))
+            session.flush()
+            return fx_service.rates_view(session, self.settings.fx_spread_bps)
+
     # ================================================================== creation (idempotent)
     def create_transfer(
         self,
@@ -109,8 +140,10 @@ class PaymentApplicationService:
         destination_account_number: str | None = None,
         description: str | None = None,
         scheduled_for: datetime | None = None,
+        fx_quote_id: uuid.UUID | None = None,
     ) -> IdempotentResult:
-        """Account → account (or wallet → wallet) transfer, optionally scheduled. / Transfer oluşturur."""
+        """Account → account (or wallet → wallet) transfer, optionally scheduled; cross-currency transfers need a
+        valid FX quote. / Transfer oluşturur; dövizli transfer geçerli bir kur teklifi ister."""
         self._require_customer(ctx.principal, "Only customers can create transfers")
         scheduled = self._normalize_schedule(scheduled_for)
 
@@ -127,18 +160,36 @@ class PaymentApplicationService:
                 raise NotFound("Destination account")
             if destination.account_id == source.account_id:
                 raise ApiError(ErrorCode.VALIDATION_ERROR, "Source and destination accounts must differ")
-            if destination.currency != source.currency:
-                raise ApiError(ErrorCode.CURRENCY_MISMATCH, "Transfers are only allowed between accounts of the "
-                               "same currency", details={"source_currency": source.currency,
-                                                         "destination_currency": destination.currency})
             self._check_active(destination, "Destination account")
+            quote = None
+            if destination.currency != source.currency:
+                if scheduled is not None:
+                    raise ApiError(ErrorCode.BUSINESS_RULE_VIOLATION,
+                                   "Cross-currency transfers cannot be scheduled (FX quotes expire)",
+                                   details={"source_currency": source.currency,
+                                            "destination_currency": destination.currency})
+                if fx_quote_id is None:
+                    raise ApiError(ErrorCode.FX_QUOTE_REQUIRED,
+                                   "A cross-currency transfer needs an FX quote (POST /api/v1/payments/fx/quotes)",
+                                   details={"source_currency": source.currency,
+                                            "destination_currency": destination.currency})
+                quote = fx_service.consume_quote(
+                    session, fx_quote_id, customer_id=ctx.principal.user_id, source_currency=source.currency,
+                    destination_currency=destination.currency, amount=amount, now=utcnow())
+            elif fx_quote_id is not None:
+                raise ApiError(ErrorCode.VALIDATION_ERROR, "fx_quote_id is only allowed for cross-currency transfers")
             payment = self._new_payment(
                 session, ctx, rules.transfer_type(source.account_type, destination.account_type),
                 source_account_id=source.account_id, destination_account_id=destination.account_id,
                 amount=amount, currency=source.currency, description=description, scheduled_for=scheduled,
+                fx_quote=quote,
             )
-            self._audit(session, ctx, "payment.transfer.create", payment,
-                        {"scheduled_for": scheduled.isoformat() if scheduled else None})
+            extra: dict[str, Any] = {"scheduled_for": scheduled.isoformat() if scheduled else None}
+            if quote is not None:
+                extra.update({"fx_quote_id": str(quote.id), "fx_rate": f"{quote.rate:f}",
+                              "destination_amount": format_amount(quote.destination_amount),
+                              "destination_currency": quote.destination_currency})
+            self._audit(session, ctx, "payment.transfer.create", payment, extra)
             return 202, payment_json(payment), payment.id
 
         return self.idempotency.execute(scope, work)
@@ -216,6 +267,10 @@ class PaymentApplicationService:
             if PaymentType(original.payment_type) not in rules.REFUNDABLE_TYPES:
                 raise ApiError(ErrorCode.BUSINESS_RULE_VIOLATION,
                                f"{original.payment_type} payments cannot be refunded")
+            if original.is_fx:
+                raise ApiError(ErrorCode.BUSINESS_RULE_VIOLATION,
+                               "Cross-currency transfers cannot be refunded; ask an operator for a reversal",
+                               details={"destination_currency": original.destination_currency})
             if original.status != PaymentStatus.COMPLETED.value:
                 raise ApiError(ErrorCode.BUSINESS_RULE_VIOLATION, "Only completed payments can be refunded",
                                details={"status": original.status})
@@ -409,6 +464,7 @@ class PaymentApplicationService:
         scheduled_for: datetime | None = None,
         original_payment_id: uuid.UUID | None = None,
         now: datetime | None = None,
+        fx_quote: FxQuote | None = None,
     ) -> Payment:
         """Insert a CREATED payment + first history row + ``payment.status_changed``; immediate payments also
         get ``payment.requested`` (scheduled ones are dispatched later by Celery beat).
@@ -425,6 +481,12 @@ class PaymentApplicationService:
             refunded_amount=Decimal("0"), cancellation_requested=False, correlation_id=get_correlation_id(),
             created_at=at, updated_at=at,
         )
+        if fx_quote is not None:
+            payment.destination_amount = fx_quote.destination_amount
+            payment.destination_currency = fx_quote.destination_currency
+            payment.fx_rate = fx_quote.rate
+            payment.fx_mid_rate = fx_quote.mid_rate
+            payment.fx_quote_id = fx_quote.id
         PaymentRepository(session).add(payment)
         self.lifecycle.record_creation(session, payment, actor=ctx.actor)
         if scheduled_for is None:

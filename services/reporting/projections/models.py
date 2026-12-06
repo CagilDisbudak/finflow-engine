@@ -41,6 +41,9 @@ class PaymentFact(models.Model):
     status = models.CharField(max_length=20, default="CREATED", db_index=True)
     amount = models.DecimalField(**MONEY, null=True, blank=True)
     currency = models.CharField(max_length=3, null=True, blank=True, db_index=True)
+    # Cross-currency transfers: what the beneficiary received. / Dövizli transfer: alıcıya geçen tutar.
+    destination_amount = models.DecimalField(**MONEY, null=True, blank=True)
+    destination_currency = models.CharField(max_length=3, null=True, blank=True)
     initiator_id = models.UUIDField(null=True, blank=True, db_index=True)
     source_account_id = models.UUIDField(null=True, blank=True, db_index=True)
     destination_account_id = models.UUIDField(null=True, blank=True, db_index=True)

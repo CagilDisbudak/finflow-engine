@@ -18,6 +18,7 @@ from finflow_common.fastapi_support import install_common
 from finflow_common.logging import configure_logging
 from finflow_common.tracing import configure_tracing
 from payment_service import CHAOS_NAME, SERVICE_NAME
+from payment_service.api import fx as fx_api
 from payment_service.api import internal, public
 from payment_service.config import Settings, get_settings
 from payment_service.db import SessionLocal, messaging
@@ -79,6 +80,7 @@ def create_app(
             session.execute(text("SELECT 1"))
 
     install_common(app, SERVICE_NAME, readiness_checks={"database": check_database}, chaos=chaos)
+    app.include_router(fx_api.router)  # before /{payment_id} / önce kaydedilmeli
     app.include_router(public.router)
     app.include_router(internal.router)
     return app

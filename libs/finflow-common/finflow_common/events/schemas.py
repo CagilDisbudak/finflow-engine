@@ -16,8 +16,9 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_serializer
 
+from finflow_common.fx import FxRateValue
 from finflow_common.money import BalanceAmount, CurrencyCode, MoneyAmount, PositiveAmount
 
 
@@ -107,6 +108,7 @@ class EntryType(StrEnum):
     WITHDRAWAL = "WITHDRAWAL"
     REFUND = "REFUND"
     REVERSAL = "REVERSAL"
+    FX_REVALUATION = "FX_REVALUATION"
 
 
 class RiskLevel(StrEnum):
@@ -206,6 +208,11 @@ class PaymentRequested(Payload):
     description: str | None = None
     original_payment_id: uuid.UUID | None = None
     requested_at: datetime
+    # Cross-currency transfers only (all four set or none). / Yalnızca dövizli transferlerde (dördü birlikte).
+    destination_amount: PositiveAmount | None = None
+    destination_currency: CurrencyCode | None = None
+    fx_rate: FxRateValue | None = None
+    fx_mid_rate: FxRateValue | None = None
 
 
 class PaymentReversalRequested(Payload):
@@ -219,6 +226,8 @@ class PaymentReversalRequested(Payload):
     amount: PositiveAmount
     currency: CurrencyCode
     ledger_reference: str
+    destination_amount: PositiveAmount | None = None  # cross-currency originals / dövizli asıl ödemeler
+    destination_currency: CurrencyCode | None = None
 
 
 class PaymentCancellationRequested(Payload):
@@ -244,6 +253,8 @@ class PaymentLifecycleEvent(Payload):
     ledger_reference: str | None = None
     created_at: datetime | None = None
     changed_at: datetime
+    destination_amount: PositiveAmount | None = None
+    destination_currency: CurrencyCode | None = None
 
 
 # --------------------------------------------------------------------------------------------------
@@ -256,6 +267,7 @@ class ValidatePaymentCommand(SagaPayload):
     destination_account_id: uuid.UUID | None = None
     amount: PositiveAmount
     currency: CurrencyCode
+    destination_currency: CurrencyCode | None = None  # set for cross-currency transfers / dövizli transferde
 
 
 class ReserveFundsCommand(SagaPayload):
@@ -274,6 +286,10 @@ class ReleaseFundsCommand(SagaPayload):
 class CaptureFundsCommand(SagaPayload):
     operation_id: str
     destination_account_id: uuid.UUID | None = None
+    # Cross-currency: credit the destination with this amount (the reservation stays in the source currency).
+    # Dövizli: hedef hesaba bu tutar yatırılır (rezervasyon kaynak para biriminde kalır).
+    destination_amount: PositiveAmount | None = None
+    destination_currency: CurrencyCode | None = None
 
 
 class CreditFundsCommand(SagaPayload):
@@ -284,9 +300,18 @@ class CreditFundsCommand(SagaPayload):
 
 
 class LedgerLine(Payload):
-    account_ref: str  # account UUID or SYSTEM:CASH:<CUR>
+    account_ref: str  # account UUID or SYSTEM:CASH:<CUR> / SYSTEM:FX:<CUR> / SYSTEM:FX_REVENUE:<CUR>
     direction: Direction
     amount: PositiveAmount
+    currency: CurrencyCode | None = None  # defaults to the entry currency / varsayılan: kaydın para birimi
+
+    @model_serializer(mode="wrap")
+    def _omit_default_currency(self, handler: Any) -> Any:
+        """Single-currency lines keep the original wire format (no ``currency`` key). / Eski format korunur."""
+        data = handler(self)
+        if isinstance(data, dict) and data.get("currency") is None:
+            data.pop("currency", None)
+        return data
 
 
 class PostLedgerEntryCommand(SagaPayload):
@@ -384,6 +409,8 @@ class FundsCaptured(SagaPayload):
     destination_account_id: uuid.UUID | None = None
     amount: PositiveAmount
     currency: CurrencyCode
+    destination_amount: PositiveAmount | None = None
+    destination_currency: CurrencyCode | None = None
 
 
 class FundsCaptureFailed(FailureReply):
@@ -409,6 +436,7 @@ class PostedLine(Payload):
     direction: Direction
     amount: PositiveAmount
     balance_after: BalanceAmount | None = None
+    currency: CurrencyCode | None = None  # per-line currency (FX entries) / satır para birimi
 
 
 class LedgerPosted(Payload):

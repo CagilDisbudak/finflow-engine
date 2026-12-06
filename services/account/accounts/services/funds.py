@@ -258,7 +258,8 @@ def _captured_reply(cmd: CaptureFundsCommand, reservation: FundsReservation) -> 
     return Reply("funds.captured", FundsCaptured(
         **_saga(cmd), operation_id=reservation.operation_id, source_account_id=reservation.account_id,
         destination_account_id=reservation.destination_account_id, amount=reservation.amount,
-        currency=reservation.currency,
+        currency=reservation.currency, destination_amount=cmd.destination_amount,
+        destination_currency=cmd.destination_currency,
     ))
 
 
@@ -300,6 +301,13 @@ def capture_funds(cmd: CaptureFundsCommand, chaos: Chaos | None = None) -> Reply
             return _record_capture_failure(cmd, reservation, SIMULATED_CAPTURE_FAILURE,
                                            "Capture failed (simulated failure injection)")
 
+        if (cmd.destination_amount is None) != (cmd.destination_currency is None):
+            return _record_capture_failure(cmd, reservation, CURRENCY_MISMATCH,
+                                           "destination_amount and destination_currency must be given together")
+        # FX: the reservation leaves the source in its currency, the destination gets the converted amount.
+        # Döviz: rezervasyon kaynaktan kendi para biriminde düşer, hedefe çevrilmiş tutar geçer.
+        credit_amount = cmd.destination_amount if cmd.destination_amount is not None else reservation.amount
+        credit_currency = cmd.destination_currency or reservation.currency
         destination_id = cmd.destination_account_id
         locked = lock_accounts([reservation.account_id, *([destination_id] if destination_id else [])])
         source = locked[reservation.account_id]
@@ -311,10 +319,10 @@ def capture_funds(cmd: CaptureFundsCommand, chaos: Chaos | None = None) -> Reply
                                                "Destination account not found")
             if destination.status == Account.Status.CLOSED:
                 return _record_capture_failure(cmd, reservation, DESTINATION_CLOSED, "Destination account is closed")
-            if destination.currency != reservation.currency:
+            if destination.currency != credit_currency:
                 return _record_capture_failure(
                     cmd, reservation, CURRENCY_MISMATCH,
-                    f"Destination currency is {destination.currency}, reservation currency is {reservation.currency}",
+                    f"Destination currency is {destination.currency}, credit currency is {credit_currency}",
                 )
 
         _transition(reservation, FundsReservation.Status.CAPTURED, destination_account_id=destination_id)
@@ -326,7 +334,7 @@ def capture_funds(cmd: CaptureFundsCommand, chaos: Chaos | None = None) -> Reply
         if destination is not None:
             apply_movement(
                 destination, movement_type=BalanceMovement.Type.CAPTURE_CREDIT,
-                available_delta=reservation.amount, reserved_delta=ZERO,
+                available_delta=credit_amount, reserved_delta=ZERO,
                 operation_id=reservation.operation_id, payment_id=reservation.payment_id,
             )
         log.info("funds_captured", operation_id=cmd.operation_id, source=str(source.id),

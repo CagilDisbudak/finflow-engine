@@ -5,6 +5,7 @@ Worker süreci: Kafka tüketicileri ve outbox relay. Run with / Çalıştırma: 
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 
 from finflow_common.chaos import Chaos
@@ -55,7 +56,23 @@ def build_worker(settings: Settings | None = None, producer_factory: ProducerFac
     relay = OutboxRelay(SessionLocal, messaging, make_producer(f"{SERVICE_NAME}-outbox"),
                         batch_size=settings.outbox_batch_size, chaos=chaos)
     worker.add("outbox-relay", lambda stop: relay.run_forever(stop, interval=settings.outbox_poll_interval))
+    if settings.fx_revaluation_interval_seconds > 0:
+        worker.add("fx-revaluation", lambda stop: _revaluation_loop(stop, settings.fx_revaluation_interval_seconds))
     return worker
+
+
+def _revaluation_loop(stop: threading.Event, interval: int) -> None:
+    """Periodic FX revaluation (rates from the payment service). / Periyodik kur değerlemesi."""
+    from ledger_service.api.fx import fetch_rates
+    from ledger_service.services.fx_revaluation import scheduled_run
+
+    while not stop.wait(interval):
+        try:
+            run = scheduled_run(SessionLocal, fetch_rates)
+            if run is not None:
+                log.info("fx_revaluation_scheduled", reference=run.reference, delta=str(run.delta))
+        except Exception as exc:  # noqa: BLE001 - keep the loop alive (payment service may be down)
+            log.warning("fx_revaluation_skipped", error=str(exc)[:200])
 
 
 def main() -> None:  # pragma: no cover - process entrypoint

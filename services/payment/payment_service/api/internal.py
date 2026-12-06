@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 
 from finflow_common.errors import ApiError, ErrorCode
 from payment_service.api.deps import get_queries, internal_auth
@@ -17,6 +17,12 @@ from payment_service.services.internal_queries import InternalQueries
 router = APIRouter(prefix="/internal/v1", tags=["internal"], dependencies=[Depends(internal_auth)])
 
 Queries = Annotated[InternalQueries, Depends(get_queries)]
+
+
+@router.get("/fx/rates")
+def fx_rates(request: Request) -> dict[str, Any]:
+    """Current mid rates for the ledger's FX revaluation. / Defterin kur değerlemesi için güncel orta kurlar."""
+    return request.app.state.payments.fx_rates()
 
 
 @router.get("/payments/pending")

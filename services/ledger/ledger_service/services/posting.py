@@ -40,6 +40,7 @@ from ledger_service.domain.posting import (
     PostingRejected,
     UnknownAccount,
     content_key,
+    line_currency,
     plan_posting,
     reversal_lines,
     truncate_description,
@@ -58,6 +59,7 @@ class PostedLineView:
     direction: Direction
     amount: Decimal
     balance_after: Decimal
+    currency: str | None = None
 
 
 @dataclass(frozen=True)
@@ -96,6 +98,7 @@ def _result(entry: JournalEntry, *, replayed: bool, reverses_reference: str | No
                 direction=Direction(line.direction),
                 amount=line.amount,
                 balance_after=line.balance_after,
+                currency=line.currency,
             )
             for line in entry.lines
         ),
@@ -105,7 +108,8 @@ def _result(entry: JournalEntry, *, replayed: bool, reverses_reference: str | No
 
 def _stored_lines(entry: JournalEntry) -> tuple[LineSpec, ...]:
     return tuple(
-        LineSpec(account_ref=line.ledger_account.account_ref, direction=Direction(line.direction), amount=line.amount)
+        LineSpec(account_ref=line.ledger_account.account_ref, direction=Direction(line.direction), amount=line.amount,
+                 currency=line.currency if line.currency != entry.currency else None)
         for line in entry.lines
     )
 
@@ -166,7 +170,7 @@ def _apply(
                 ledger_account=accounts[line.account_ref],
                 direction=str(line.direction),
                 amount=line.amount,
-                currency=spec.currency,
+                currency=line_currency(spec.currency, line),
                 balance_after=balance_after,
             )
         )

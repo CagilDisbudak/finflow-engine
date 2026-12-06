@@ -88,10 +88,12 @@ def _check(cmd: ValidatePaymentCommand) -> tuple[Account | None, Account | None]
     for role, account in (("source", source), ("destination", destination)):
         if account is not None and account.status != Account.Status.ACTIVE:
             raise _Rejected(ACCOUNT_NOT_ACTIVE, f"The {role} account is {account.status}")
+    # Cross-currency transfers name the destination currency explicitly. / Dövizli transfer hedef parayı belirtir.
+    expected = {"source": cmd.currency, "destination": cmd.destination_currency or cmd.currency}
     for role, account in (("source", source), ("destination", destination)):
-        if account is not None and account.currency != cmd.currency:
+        if account is not None and account.currency != expected[role]:
             raise _Rejected(CURRENCY_MISMATCH,
-                            f"The {role} account currency is {account.currency}, payment currency is {cmd.currency}")
+                            f"The {role} account currency is {account.currency}, expected {expected[role]}")
     return source, destination
 
 

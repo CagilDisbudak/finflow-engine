@@ -55,7 +55,7 @@ _ERRORS: dict[int | str, dict[str, Any]] = {
     404: {"description": "NOT_FOUND"},
     409: {"description": "IDEMPOTENCY_KEY_REUSED / INVALID_STATE_TRANSITION / PAYMENT_NOT_CANCELLABLE"},
     422: {"description": "CURRENCY_MISMATCH / ACCOUNT_NOT_ACTIVE / BUSINESS_RULE_VIOLATION / "
-                         "REFUND_EXCEEDS_ORIGINAL"},
+                         "REFUND_EXCEEDS_ORIGINAL / FX_QUOTE_REQUIRED / FX_QUOTE_INVALID / FX_QUOTE_EXPIRED"},
     428: {"description": "IDEMPOTENCY_KEY_REQUIRED"},
 }
 
@@ -74,7 +74,7 @@ def create_transfer(body: TransferRequest, request: Request, principal: Customer
         request_context(request, principal), scope, source_account_id=body.source_account_id,
         destination_account_id=body.destination_account_id,
         destination_account_number=body.destination_account_number, amount=body.amount, currency=body.currency,
-        description=body.description, scheduled_for=body.scheduled_for,
+        description=body.description, scheduled_for=body.scheduled_for, fx_quote_id=body.fx_quote_id,
     )
     return _idempotent(result)
 

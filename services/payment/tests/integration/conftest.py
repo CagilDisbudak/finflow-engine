@@ -21,7 +21,8 @@ from tests.conftest import TEST_DATABASE_URL, TEST_DB_ADMIN_URL, TEST_DB_NAME
 from tests.integration.support import FakeOrchestrator
 
 SERVICE_DIR = Path(__file__).resolve().parents[2]
-TABLES = "payments, payment_status_history, idempotency_keys, account_directory, outbox_messages, processed_events"
+TABLES = ("payments, payment_status_history, idempotency_keys, account_directory, outbox_messages, processed_events, "
+          "fx_quotes")
 
 
 @pytest.fixture(scope="session")
@@ -53,6 +54,9 @@ def clean_tables(database: str) -> None:
 
     with engine.begin() as conn:
         conn.execute(text(f"TRUNCATE {TABLES} RESTART IDENTITY CASCADE"))
+        # fx_rates is seeded by the migration – reset instead of truncating. / Kurlar sıfırlanır, silinmez.
+        conn.execute(text("UPDATE fx_rates SET mid_per_usd = CASE currency WHEN 'USD' THEN 1 WHEN 'EUR' THEN 0.92 "
+                          "WHEN 'GBP' THEN 0.79 WHEN 'TRY' THEN 34.5 END, updated_by = 'seed'"))
 
 
 @pytest.fixture

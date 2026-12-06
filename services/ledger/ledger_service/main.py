@@ -12,6 +12,7 @@ from finflow_common.logging import configure_logging
 from finflow_common.tracing import configure_tracing
 
 from ledger_service import CHAOS_NAME, SERVICE_NAME, __version__
+from ledger_service.api import fx as fx_api
 from ledger_service.api import internal, public
 from ledger_service.config import get_settings
 from ledger_service.db import check_database
@@ -37,6 +38,7 @@ def create_app(*, chaos: Chaos | None = None) -> FastAPI:
     )
     app.include_router(public.router)
     app.include_router(internal.router)
+    app.include_router(fx_api.router)
     return app
 
 

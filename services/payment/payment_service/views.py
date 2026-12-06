@@ -15,6 +15,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from finflow_common.events.schemas import PaymentStatus, PaymentType
+from finflow_common.fx import FxRateValue
 from finflow_common.money import MoneyAmount
 from payment_service.models import Payment, PaymentStatusHistory
 
@@ -54,6 +55,11 @@ class PaymentView(BaseModel):
     created_at: datetime
     updated_at: datetime
     completed_at: datetime | None
+    destination_amount: MoneyAmount | None = None
+    destination_currency: str | None = None
+    fx_rate: FxRateValue | None = None
+    fx_mid_rate: FxRateValue | None = None
+    fx_quote_id: uuid.UUID | None = None
 
     @classmethod
     def fields_of(cls, p: Payment) -> dict[str, Any]:
@@ -65,7 +71,9 @@ class PaymentView(BaseModel):
             "refunded_amount": p.refunded_amount, "cancellation_requested": p.cancellation_requested,
             "ledger_reference": p.ledger_reference, "failure_code": p.failure_code,
             "failure_reason": p.failure_reason, "created_at": p.created_at, "updated_at": p.updated_at,
-            "completed_at": p.completed_at,
+            "completed_at": p.completed_at, "destination_amount": p.destination_amount,
+            "destination_currency": p.destination_currency, "fx_rate": p.fx_rate, "fx_mid_rate": p.fx_mid_rate,
+            "fx_quote_id": p.fx_quote_id,
         }
 
     @classmethod

@@ -114,6 +114,7 @@ class LedgerConsumers:
                     # finflow-common caps MoneyAmount at MAX_AMOUNT; an aggregate balance may exceed it.
                     # MoneyAmount üst sınırı aşan bakiye için alan boş bırakılır (alan isteğe bağlıdır).
                     balance_after=line.balance_after if abs(line.balance_after) <= MAX_AMOUNT else None,
+                    currency=line.currency,
                 )
                 for line in result.lines
             ],
@@ -201,7 +202,8 @@ class LedgerConsumers:
             reference=cmd.reference,
             entry_type=cmd.entry_type,
             currency=cmd.currency,
-            lines=tuple(LineSpec(account_ref=line.account_ref, direction=line.direction, amount=line.amount)
+            lines=tuple(LineSpec(account_ref=line.account_ref, direction=line.direction, amount=line.amount,
+                                 currency=line.currency if line.currency != cmd.currency else None)
                         for line in cmd.lines),
             payment_id=cmd.payment_id,
             description=cmd.description,

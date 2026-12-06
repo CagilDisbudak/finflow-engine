@@ -24,7 +24,7 @@ def test_build_worker_registers_consumer_and_relay():
         return producers[client_id]
 
     worker = build_worker(get_settings(), producer_factory=factory)
-    assert [name for name, _ in worker._targets] == ["consumer", "outbox-relay"]
+    assert [name for name, _ in worker._targets] == ["consumer", "outbox-relay", "fx-revaluation"]
     assert "ledger-service-outbox" in producers  # relay producer is created eagerly; consumer lazily
 
     # Run only the relay loop briefly and stop it through the shared event. / Relay döngüsü durdurulabilir.

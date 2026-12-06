@@ -33,6 +33,7 @@ MIN_LINES = 2
 class AccountClass(StrEnum):
     LIABILITY = "LIABILITY"
     ASSET = "ASSET"
+    INCOME = "INCOME"  # FX spread revenue and revaluation P&L / kur geliri ve değerleme kâr/zararı
 
 
 class FailureCode(StrEnum):
@@ -79,6 +80,12 @@ class LineSpec:
     account_ref: str
     direction: Direction
     amount: Decimal
+    currency: str | None = None  # None → the entry currency (cross-currency entries set it per line)
+
+
+def line_currency(entry_currency: str, line: LineSpec) -> str:
+    """Effective currency of a line. / Satırın etkin para birimi."""
+    return line.currency or entry_currency
 
 
 @dataclass(frozen=True)
@@ -124,7 +131,7 @@ class PostingPlan:
 
 # ------------------------------------------------------------------------------------------- rules
 def totals(lines: Iterable[LineSpec]) -> tuple[Decimal, Decimal]:
-    """Return ``(Σdebits, Σcredits)``. / ``(Σborç, Σalacak)`` döner."""
+    """Return ``(Σdebits, Σcredits)`` (single-currency use). / ``(Σborç, Σalacak)`` döner."""
     debits = credits = ZERO
     for line in lines:
         if line.direction == Direction.DEBIT:
@@ -134,11 +141,22 @@ def totals(lines: Iterable[LineSpec]) -> tuple[Decimal, Decimal]:
     return debits, credits
 
 
+def totals_by_currency(entry_currency: str, lines: Iterable[LineSpec]) -> dict[str, tuple[Decimal, Decimal]]:
+    """``{currency: (Σdebits, Σcredits)}`` – an entry must balance in every currency it touches (INV-1).
+
+    Kayıt dokunduğu her para biriminde ayrı ayrı dengeli olmalıdır (INV-1)."""
+    out: dict[str, list[Decimal]] = {}
+    for line in lines:
+        bucket = out.setdefault(line_currency(entry_currency, line), [ZERO, ZERO])
+        bucket[0 if line.direction == Direction.DEBIT else 1] += line.amount
+    return {code: (d, c) for code, (d, c) in out.items()}
+
+
 def validate_entry(spec: EntrySpec) -> None:
     """Validate an entry before touching the database (INV-1). Raises :class:`PostingRejected`.
 
-    Kaydı veritabanına dokunmadan önce doğrular (INV-1): en az iki satır, pozitif tutarlar, tek para birimi,
-    Σborç = Σalacak.
+    Kaydı veritabanına dokunmadan önce doğrular (INV-1): en az iki satır, pozitif tutarlar, desteklenen para
+    birimleri ve her para biriminde Σborç = Σalacak (dövizli kayıtlarda satır başına para birimi).
     """
     reference = (spec.reference or "").strip()
     if not reference or len(reference) > MAX_REFERENCE_LENGTH or reference != spec.reference:
@@ -157,7 +175,6 @@ def validate_entry(spec: EntrySpec) -> None:
     if len(spec.lines) < MIN_LINES:
         raise PostingRejected(FailureCode.TOO_FEW_LINES,
                               f"A journal entry needs at least {MIN_LINES} lines, got {len(spec.lines)}")
-    quantum = Decimal(1).scaleb(-CURRENCY_EXPONENT[currency])
     for index, line in enumerate(spec.lines, start=1):
         if not line.account_ref or len(line.account_ref) > 64:
             raise PostingRejected(FailureCode.INVALID_ENTRY, f"Line {index}: invalid account_ref")
@@ -165,6 +182,14 @@ def validate_entry(spec: EntrySpec) -> None:
             Direction(line.direction)
         except ValueError as exc:
             raise PostingRejected(FailureCode.INVALID_ENTRY, f"Line {index}: invalid direction") from exc
+        if line.currency is not None:
+            try:
+                if validate_currency(line.currency) != line.currency:
+                    raise MoneyError("Currency must be an upper-case ISO code")
+            except MoneyError as exc:
+                raise PostingRejected(FailureCode.CURRENCY_MISMATCH, f"Line {index}: {exc}") from exc
+        line_ccy = line_currency(currency, line)
+        quantum = Decimal(1).scaleb(-CURRENCY_EXPONENT[line_ccy])
         amount = line.amount
         # Money is Decimal only – floats would silently lose cents. / Para yalnızca Decimal'dir.
         if not isinstance(amount, Decimal) or not amount.is_finite():
@@ -175,14 +200,19 @@ def validate_entry(spec: EntrySpec) -> None:
             raise PostingRejected(FailureCode.INVALID_AMOUNT, f"Line {index}: amount exceeds the maximum")
         if amount != amount.quantize(quantum):
             raise PostingRejected(FailureCode.INVALID_AMOUNT,
-                                  f"Line {index}: amount has more decimals than {currency} allows")
-    debits, credits = totals(spec.lines)
-    if debits != credits:
-        raise PostingRejected(
-            FailureCode.UNBALANCED_ENTRY,
-            f"Debits ({format_amount(debits)}) must equal credits ({format_amount(credits)})",
-            {"total_debits": format_amount(debits), "total_credits": format_amount(credits)},
-        )
+                                  f"Line {index}: amount has more decimals than {line_ccy} allows")
+    by_currency = totals_by_currency(currency, spec.lines)
+    if currency not in by_currency:
+        raise PostingRejected(FailureCode.CURRENCY_MISMATCH,
+                              f"No line is in the entry currency {currency}", {"entry_currency": currency})
+    for code, (debits, credits) in sorted(by_currency.items()):
+        if debits != credits:
+            suffix = f" in {code}" if len(by_currency) > 1 else ""
+            raise PostingRejected(
+                FailureCode.UNBALANCED_ENTRY,
+                f"Debits ({format_amount(debits)}) must equal credits ({format_amount(credits)}){suffix}",
+                {"currency": code, "total_debits": format_amount(debits), "total_credits": format_amount(credits)},
+            )
 
 
 def balance_delta(normal_side: Direction, direction: Direction, amount: Decimal) -> Decimal:
@@ -203,13 +233,14 @@ def plan_posting(accounts: Mapping[str, AccountState], currency: str, lines: Seq
     missing = {line.account_ref for line in lines} - set(accounts)
     if missing:
         raise UnknownAccount(missing)
-    for ref in dict.fromkeys(line.account_ref for line in lines):
-        account = accounts[ref]
-        if account.currency != currency:
+    for line in lines:
+        account = accounts[line.account_ref]
+        expected = line_currency(currency, line)
+        if account.currency != expected:
             raise PostingRejected(
                 FailureCode.CURRENCY_MISMATCH,
-                f"Ledger account {ref} is in {account.currency}, entry is in {currency}",
-                {"account_ref": ref, "account_currency": account.currency, "entry_currency": currency},
+                f"Ledger account {line.account_ref} is in {account.currency}, line is in {expected}",
+                {"account_ref": line.account_ref, "account_currency": account.currency, "entry_currency": expected},
             )
     running: dict[str, Decimal] = {}
     after: list[Decimal] = []
@@ -240,6 +271,7 @@ def reversal_lines(lines: Iterable[LineSpec]) -> tuple[LineSpec, ...]:
             account_ref=line.account_ref,
             direction=Direction.CREDIT if Direction(line.direction) is Direction.DEBIT else Direction.DEBIT,
             amount=line.amount,
+            currency=line.currency,
         )
         for line in lines
     )
@@ -257,7 +289,9 @@ def content_key(
     The free-text description is intentionally excluded. / Açıklama metni bilinçli olarak hariç tutulur.
     """
     normalized = sorted(
-        (line.account_ref, str(Direction(line.direction)), line.amount.quantize(STORAGE_QUANTUM)) for line in lines
+        (line.account_ref, str(Direction(line.direction)), line.amount.quantize(STORAGE_QUANTUM),
+         line_currency(currency, line))
+        for line in lines
     )
     return (str(EntryType(entry_type)), currency, str(payment_id) if payment_id else None, tuple(normalized))
 

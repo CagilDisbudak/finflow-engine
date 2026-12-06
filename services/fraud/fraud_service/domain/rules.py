@@ -20,6 +20,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from decimal import Decimal
 
+from finflow_common import fx
 from finflow_common.events.schemas import RuleHit
 from finflow_common.money import format_amount
 from fraud_service.domain.features import mean_amount
@@ -76,8 +77,18 @@ def amount_stats(amounts: tuple[Decimal, ...]) -> tuple[int, Decimal | None, Dec
 
 
 # ------------------------------------------------------------------------------------------ rules
+def usd_equivalent(amount: Decimal, currency: str) -> Decimal:
+    """USD value at the reference rates – the large-amount threshold is defined in USD (5000 TRY ≠ 5000 USD).
+
+    Referans kurlarla USD karşılığı; büyük tutar eşiği USD cinsindendir."""
+    if currency == fx.BASE_CURRENCY:
+        return amount
+    return fx.base_value(amount, currency, fx.DEFAULT_MID_RATES)
+
+
 def rule_large_amount(p: PaymentFacts, b: BehaviourSnapshot, t: FraudThresholds) -> RuleHit | None:
-    absolute_hit = p.amount >= t.large_amount
+    usd_value = usd_equivalent(p.amount, p.currency)
+    absolute_hit = usd_value >= t.large_amount
     n, mean, _ = amount_stats(b.history_amounts)
     ratio: Decimal | None = None
     ratio_hit = False
@@ -90,9 +101,16 @@ def rule_large_amount(p: PaymentFacts, b: BehaviourSnapshot, t: FraudThresholds)
     en: list[str] = []
     tr: list[str] = []
     if absolute_hit:
-        limit = _money(t.large_amount, p.currency)
-        en.append(f"Amount {amount} {p.currency} is at or above the large-amount threshold ({limit})")
-        tr.append(f"Tutar {amount} {p.currency}, büyük tutar eşiğine ({limit}) eşit veya üzerinde")
+        limit = _money(t.large_amount, fx.BASE_CURRENCY)
+        if p.currency == fx.BASE_CURRENCY:
+            en.append(f"Amount {amount} USD is at or above the large-amount threshold ({limit} USD)")
+            tr.append(f"Tutar {amount} USD, büyük tutar eşiğine ({limit} USD) eşit veya üzerinde")
+        else:
+            usd = _money(usd_value, fx.BASE_CURRENCY)
+            en.append(f"Amount {amount} {p.currency} (≈ {usd} USD) is at or above the large-amount threshold "
+                      f"({limit} USD)")
+            tr.append(f"Tutar {amount} {p.currency} (≈ {usd} USD), büyük tutar eşiğine ({limit} USD) eşit veya "
+                      f"üzerinde")
     if ratio_hit and ratio is not None and mean is not None:
         avg = _money(mean, p.currency)
         en.append(f"Amount is {_fmt(float(ratio))}x the customer's average ({avg} {p.currency})")
@@ -101,7 +119,8 @@ def rule_large_amount(p: PaymentFacts, b: BehaviourSnapshot, t: FraudThresholds)
     return RuleHit(
         rule=LARGE_AMOUNT, score=score, description="; ".join(en), description_tr="; ".join(tr),
         details={
-            "amount": amount, "currency": p.currency, "threshold": _money(t.large_amount, p.currency),
+            "amount": amount, "currency": p.currency, "usd_equivalent": _money(usd_value, fx.BASE_CURRENCY),
+            "threshold": _money(t.large_amount, fx.BASE_CURRENCY), "threshold_currency": fx.BASE_CURRENCY,
             "absolute_hit": absolute_hit, "ratio_hit": ratio_hit,
             "ratio_to_average": round(float(ratio), 2) if ratio is not None else None,
             "customer_average": _money(mean, p.currency) if mean is not None else None, "history_count": n,

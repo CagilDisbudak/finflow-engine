@@ -31,6 +31,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ledger_service.db import Base
@@ -44,7 +45,7 @@ class LedgerAccount(Base):
 
     __tablename__ = "ledger_accounts"
     __table_args__ = (
-        CheckConstraint("account_class IN ('LIABILITY', 'ASSET')", name="account_class"),
+        CheckConstraint("account_class IN ('LIABILITY', 'ASSET', 'INCOME')", name="account_class"),
         CheckConstraint("normal_side IN ('DEBIT', 'CREDIT')", name="normal_side"),
         CheckConstraint("currency ~ '^[A-Z]{3}$'", name="currency_format"),
         # INV-12 backstop: a non-negative account can never be stored below zero.
@@ -72,7 +73,7 @@ class JournalEntry(Base):
 
     __tablename__ = "journal_entries"
     __table_args__ = (
-        CheckConstraint("entry_type IN ('TRANSFER', 'DEPOSIT', 'WITHDRAWAL', 'REFUND', 'REVERSAL')",
+        CheckConstraint("entry_type IN ('TRANSFER', 'DEPOSIT', 'WITHDRAWAL', 'REFUND', 'REVERSAL', 'FX_REVALUATION')",
                         name="entry_type"),
         CheckConstraint("(entry_type = 'REVERSAL') = (reverses_entry_id IS NOT NULL)", name="reversal_link"),
         CheckConstraint("reverses_entry_id IS NULL OR reverses_entry_id <> id", name="not_self_reversal"),
@@ -133,3 +134,23 @@ class JournalLine(Base):
 
     entry: Mapped[JournalEntry] = relationship(back_populates="lines")
     ledger_account: Mapped[LedgerAccount] = relationship(lazy="joined")
+
+
+class FxRevaluationRun(Base):
+    """One FX revaluation: positions valued at the run's rates and the booked delta (append-only audit).
+
+    Tek bir kur değerlemesi: pozisyonların o anki kurlarla değeri ve deftere işlenen fark (denetim kaydı).
+    """
+
+    __tablename__ = "fx_revaluation_runs"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    reference: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    rates: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    positions: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    net_position_base: Mapped[Decimal] = mapped_column(Money, nullable=False)
+    previously_booked: Mapped[Decimal] = mapped_column(Money, nullable=False)
+    delta: Mapped[Decimal] = mapped_column(Money, nullable=False)
+    entry_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)  # FX_REVALUATION entry (no FK)
+    triggered_by: Mapped[str] = mapped_column(String(64), nullable=False)

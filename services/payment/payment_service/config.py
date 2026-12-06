@@ -40,6 +40,10 @@ class Settings(ServiceSettings):
 
     # Business rules. / İş kuralları.
     customer_deposit_limit: Decimal = Decimal("50000.00")
+    #: Client spread on cross-currency transfers (basis points) and quote lifetime.
+    #: Dövizli transferlerde müşteri marjı (baz puan) ve teklif geçerlilik süresi.
+    fx_spread_bps: int = Field(default=50, ge=0, le=1000)
+    fx_quote_ttl_seconds: int = Field(default=60, ge=5, le=3600)
     scheduled_max_horizon_days: int = Field(default=365, ge=1)
     scheduled_dispatch_interval_seconds: float = Field(default=15.0, gt=0)
     scheduled_dispatch_batch_size: int = Field(default=100, ge=1)

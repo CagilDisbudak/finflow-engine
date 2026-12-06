@@ -128,6 +128,7 @@ def ledger_posted(payment_id: uuid.UUID | None, lines: list[dict[str, Any]], *, 
         "direction": line["direction"],
         "amount": line["amount"],
         "balance_after": line.get("balance_after"),
+        "currency": line.get("currency"),
     } for line in lines]
     return _env("ledger.posted", {
         "saga_id": uuid.uuid4(), "payment_id": payment_id, "step": "POST_LEDGER", "entry_id": entry_id or uuid.uuid4(),

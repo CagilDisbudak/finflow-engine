@@ -26,6 +26,7 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any
 
+from finflow_common import fx
 from finflow_common.events.schemas import (
     CaptureFundsCommand,
     CreditFundsCommand,
@@ -189,7 +190,7 @@ def _build_validate(state: SagaState, step: SagaStep) -> BaseModel:
     return ValidatePaymentCommand(**_base(state, step), payment_type=c.payment_type, initiator_id=c.initiator_id,
                                   source_account_id=c.source_account_id,
                                   destination_account_id=c.destination_account_id, amount=c.amount,
-                                  currency=c.currency)
+                                  currency=c.currency, destination_currency=c.destination_currency if c.is_fx else None)
 
 
 def _build_evaluate(state: SagaState, step: SagaStep) -> BaseModel:
@@ -200,11 +201,21 @@ def _build_evaluate(state: SagaState, step: SagaStep) -> BaseModel:
                                   currency=c.currency, requested_at=c.requested_at)
 
 
-def _build_reserve(account: Callable[[SagaContext], Any]) -> Builder:
+def _source_money(c: SagaContext) -> tuple[Any, str]:
+    return c.amount, c.currency
+
+
+def _destination_money(c: SagaContext) -> tuple[Any, str]:
+    return c.destination_money
+
+
+def _build_reserve(account: Callable[[SagaContext], Any],
+                   money: Callable[[SagaContext], tuple[Any, str]] = _source_money) -> Builder:
     def build(state: SagaState, step: SagaStep) -> BaseModel:
         c = state.context
+        amount, currency = money(c)
         return ReserveFundsCommand(**_base(state, step), operation_id=saga_operation_id(state),
-                                   account_id=account(c), amount=c.amount, currency=c.currency)
+                                   account_id=account(c), amount=amount, currency=currency)
 
     return build
 
@@ -220,9 +231,32 @@ def _entry_type(payment_type: PaymentType) -> EntryType:
 
 
 def transfer_lines(c: SagaContext) -> list[LedgerLine]:
-    """Transfer: debit source, credit destination. / Transfer: kaynak borç, hedef alacak."""
-    return [LedgerLine(account_ref=str(c.source_account_id), direction=Direction.DEBIT, amount=c.amount),
-            LedgerLine(account_ref=str(c.destination_account_id), direction=Direction.CREDIT, amount=c.amount)]
+    """Transfer: debit source, credit destination. / Transfer: kaynak borç, hedef alacak.
+
+    Cross-currency: each currency balances on its own through the bank's FX position accounts, booked at the
+    **mid** rate; the spread is FX revenue in the destination currency.
+    Dövizli: her para birimi bankanın döviz pozisyon hesaplarıyla kendi içinde dengelenir (orta kurdan);
+    marj hedef para biriminde kur geliridir.
+    """
+    if not c.is_fx:
+        return [LedgerLine(account_ref=str(c.source_account_id), direction=Direction.DEBIT, amount=c.amount),
+                LedgerLine(account_ref=str(c.destination_account_id), direction=Direction.CREDIT, amount=c.amount)]
+    if c.fx_mid_rate is None or c.destination_amount is None or c.destination_currency is None:
+        raise ValueError("cross-currency transfer without FX facts")
+    src, dst = c.currency, c.destination_currency
+    mid_value = fx.convert(c.amount, c.fx_mid_rate, dst)
+    lines = [
+        LedgerLine(account_ref=str(c.source_account_id), direction=Direction.DEBIT, amount=c.amount, currency=src),
+        LedgerLine(account_ref=fx.fx_position_ref(src), direction=Direction.CREDIT, amount=c.amount, currency=src),
+        LedgerLine(account_ref=fx.fx_position_ref(dst), direction=Direction.DEBIT, amount=mid_value, currency=dst),
+        LedgerLine(account_ref=str(c.destination_account_id), direction=Direction.CREDIT,
+                   amount=c.destination_amount, currency=dst),
+    ]
+    revenue = mid_value - c.destination_amount
+    if revenue > 0:
+        lines.append(LedgerLine(account_ref=fx.fx_revenue_ref(dst), direction=Direction.CREDIT, amount=revenue,
+                                currency=dst))
+    return lines
 
 
 def withdrawal_lines(c: SagaContext) -> list[LedgerLine]:
@@ -259,10 +293,18 @@ def _build_post_reversal(state: SagaState, step: SagaStep) -> BaseModel:
                                      original_reference=original_reference(state), reason=reason)
 
 
-def _build_capture(destination: Callable[[SagaContext], Any]) -> Builder:
+def _build_capture(destination: Callable[[SagaContext], Any],
+                   credit: Callable[[SagaContext], tuple[Any, str]] | None = None) -> Builder:
+    """``credit`` gives the amount/currency to credit when it differs from the reservation (FX only)."""
+
     def build(state: SagaState, step: SagaStep) -> BaseModel:
+        c = state.context
+        extra: dict[str, Any] = {}
+        if credit is not None and c.is_fx:
+            amount, currency = credit(c)
+            extra = {"destination_amount": amount, "destination_currency": currency}
         return CaptureFundsCommand(**_base(state, step), operation_id=saga_operation_id(state),
-                                   destination_account_id=destination(state.context))
+                                   destination_account_id=destination(c), **extra)
 
     return build
 
@@ -344,7 +386,8 @@ _POST = StepSpec(SagaStep.POST_LEDGER, LEDGER_SERVICE, "ledger.post_entry", _bui
 POST_TRANSFER = _POST
 POST_WITHDRAWAL = replace(_POST, build=_build_post_entry(withdrawal_lines))
 POST_DEPOSIT = replace(_POST, build=_build_post_entry(deposit_lines))
-_CAPTURE = StepSpec(SagaStep.CAPTURE_FUNDS, ACCOUNT_SERVICE, "account.capture_funds", _build_capture(_destination),
+_CAPTURE = StepSpec(SagaStep.CAPTURE_FUNDS, ACCOUNT_SERVICE, "account.capture_funds",
+                    _build_capture(_destination, _destination_money),
                     "funds.captured", "funds.capture_failed", marks="settled", key_field="operation_id",
                     expected_key=saga_operation_id)
 CAPTURE_TO_DESTINATION = _CAPTURE
@@ -355,13 +398,13 @@ _CREDIT = StepSpec(SagaStep.CREDIT_FUNDS, ACCOUNT_SERVICE, "account.credit_funds
 CREDIT_DESTINATION = _CREDIT
 
 # Reversal steps / Ters kayıt adımları
-REV_RESERVE_DESTINATION = replace(RESERVE_SOURCE, build=_build_reserve(_destination),
+REV_RESERVE_DESTINATION = replace(RESERVE_SOURCE, build=_build_reserve(_destination, _destination_money),
                                   on_enter=(PaymentStatus.REVERSING,), on_success=())
 REV_POST = StepSpec(SagaStep.POST_REVERSAL, LEDGER_SERVICE, "ledger.post_reversal", _build_post_reversal,
                     "ledger.posted", "ledger.posting_failed", marks="posted", key_field="reference",
                     expected_key=compensation_reference, learn=_learn_entry)
 REV_POST_FIRST = replace(REV_POST, on_enter=(PaymentStatus.REVERSING,))
-REV_CAPTURE_INTO_SOURCE = replace(_CAPTURE, build=_build_capture(_source))
+REV_CAPTURE_INTO_SOURCE = replace(_CAPTURE, build=_build_capture(_source, _source_money))
 REV_CAPTURE_NO_DESTINATION = replace(_CAPTURE, build=_build_capture(_nobody))
 REV_CREDIT_SOURCE = replace(_CREDIT, build=_build_credit(_source))
 

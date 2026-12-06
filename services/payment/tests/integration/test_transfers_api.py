@@ -107,9 +107,10 @@ def test_currency_mismatches(client: TestClient) -> None:
     resp = client.post("/api/v1/payments/transfers", json=body(src, dst_eur, currency="EUR"),
                        headers=headers(src.customer_id, key=new_key()))
     assert resp.status_code == 422 and resp.json()["error"]["code"] == "CURRENCY_MISMATCH"
+    # Cross-currency without a quote → FX_QUOTE_REQUIRED (see test_fx_api.py). / Teklifsiz dövizli transfer.
     resp = client.post("/api/v1/payments/transfers", json=body(src, dst_eur),
                        headers=headers(src.customer_id, key=new_key()))
-    assert resp.status_code == 422 and resp.json()["error"]["code"] == "CURRENCY_MISMATCH"
+    assert resp.status_code == 422 and resp.json()["error"]["code"] == "FX_QUOTE_REQUIRED"
     assert resp.json()["error"]["details"] == {"source_currency": "USD", "destination_currency": "EUR"}
     assert count(Payment) == 0
 

@@ -44,6 +44,17 @@ def test_large_amount_below_threshold_without_history_is_no_hit():
     assert r.rule_large_amount(pay("4999.99"), KNOWN, T) is None
 
 
+def test_large_amount_threshold_is_in_usd_for_every_currency():
+    """5,000 TRY (≈ 145 USD) is not large; 200,000 TRY (≈ 5,797 USD) is. / Eşik USD karşılığıyla uygulanır."""
+    small = pay("5000.00")
+    assert r.rule_large_amount(small.__class__(**{**small.__dict__, "currency": "TRY"}), KNOWN, T) is None
+    big = pay("200000.00")
+    hit = r.rule_large_amount(big.__class__(**{**big.__dict__, "currency": "TRY"}), KNOWN, T)
+    assert hit is not None and hit.details["usd_equivalent"] == "5797.10"
+    assert hit.details["threshold"] == "5000.00" and hit.details["threshold_currency"] == "USD"
+    assert "≈ 5797.10 USD" in hit.description and "≈ 5797.10 USD" in hit.description_tr
+
+
 def test_large_amount_ratio_to_customer_average():
     b = BehaviourSnapshot(history_amounts=hist("100", "100", "100", "100", "100"))
     hit = r.rule_large_amount(pay("600.00"), b, T)

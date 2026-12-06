@@ -21,6 +21,10 @@ class Settings(ServiceSettings):
     unknown_account_max_attempts: int = 3
     outbox_batch_size: int = 200
     outbox_poll_interval: float = 0.25
+    #: The FX rate book is owned by the payment service. / Kur defterinin sahibi ödeme servisidir.
+    payment_service_url: str = "http://localhost:8803"
+    #: Periodic FX revaluation (seconds, 0 = only on demand). / Periyodik kur değerlemesi (0 = yalnızca istekle).
+    fx_revaluation_interval_seconds: int = 900
 
 
 @lru_cache(maxsize=1)

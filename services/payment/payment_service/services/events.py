@@ -25,13 +25,17 @@ def _common(payment: Payment) -> dict[str, object]:
         "destination_account_id": payment.destination_account_id,
         "amount": payment.amount,
         "currency": payment.currency,
+        # Cross-currency transfers (None otherwise). / Dövizli transferler (aksi halde None).
+        "destination_amount": payment.destination_amount,
+        "destination_currency": payment.destination_currency,
     }
 
 
 def payment_requested(payment: Payment, requested_at: datetime, *, correlation_id: str | None = None) -> EventEnvelope:
     """``payment.requested`` – starts the saga in the orchestrator. / Orkestratörde saga'yı başlatır."""
     payload = {**_common(payment), "description": payment.description,
-               "original_payment_id": payment.original_payment_id, "requested_at": requested_at}
+               "original_payment_id": payment.original_payment_id, "requested_at": requested_at,
+               "fx_rate": payment.fx_rate, "fx_mid_rate": payment.fx_mid_rate}
     return new_event("payment.requested", payload, producer=SERVICE_NAME, key=str(payment.id),
                      correlation_id=correlation_id)
 

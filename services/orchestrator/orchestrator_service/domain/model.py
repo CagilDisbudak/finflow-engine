@@ -20,6 +20,7 @@ from enum import Enum, StrEnum
 from typing import Any
 
 from finflow_common.events.schemas import PaymentType, SagaStatus, SagaStep, SagaType
+from finflow_common.fx import FxRateValue
 from finflow_common.money import CurrencyCode, PositiveAmount, format_amount
 from pydantic import BaseModel, ConfigDict
 
@@ -101,6 +102,11 @@ class SagaContext(BaseModel):
     destination_account_id: uuid.UUID | None = None
     description: str | None = None
     original_payment_id: uuid.UUID | None = None
+    # cross-currency transfer facts (all set or none) / dövizli transfer bilgileri (hepsi ya da hiçbiri)
+    destination_amount: PositiveAmount | None = None
+    destination_currency: CurrencyCode | None = None
+    fx_rate: FxRateValue | None = None
+    fx_mid_rate: FxRateValue | None = None
     # reversal facts / ters kayıt bilgileri
     original_ledger_reference: str | None = None
     reversal_reason: str | None = None
@@ -138,6 +144,17 @@ class SagaContext(BaseModel):
     @classmethod
     def from_json(cls, data: Mapping[str, Any]) -> SagaContext:
         return cls.model_validate(dict(data))
+
+    @property
+    def is_fx(self) -> bool:
+        return self.destination_currency is not None and self.destination_currency != self.currency
+
+    @property
+    def destination_money(self) -> tuple[Decimal, str]:
+        """What the destination account receives (or gives back in a reversal). / Hedef hesabın tutarı."""
+        if self.is_fx and self.destination_amount is not None and self.destination_currency is not None:
+            return self.destination_amount, self.destination_currency
+        return self.amount, self.currency
 
 
 @dataclass(frozen=True)
