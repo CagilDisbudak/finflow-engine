@@ -1,0 +1,146 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "description": "Saga step progressed.",
+  "properties": {
+    "causation_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Causation Id"
+    },
+    "correlation_id": {
+      "title": "Correlation Id",
+      "type": "string"
+    },
+    "event_id": {
+      "format": "uuid",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "event_type": {
+      "enum": [
+        "saga.state_changed"
+      ],
+      "title": "Event Type",
+      "type": "string"
+    },
+    "key": {
+      "title": "Key",
+      "type": "string"
+    },
+    "occurred_at": {
+      "format": "date-time",
+      "title": "Occurred At",
+      "type": "string"
+    },
+    "payload": {
+      "additionalProperties": false,
+      "properties": {
+        "attempts": {
+          "default": 0,
+          "title": "Attempts",
+          "type": "integer"
+        },
+        "details": {
+          "additionalProperties": true,
+          "title": "Details",
+          "type": "object"
+        },
+        "occurred_at": {
+          "format": "date-time",
+          "title": "Occurred At",
+          "type": "string"
+        },
+        "payment_id": {
+          "format": "uuid",
+          "title": "Payment Id",
+          "type": "string"
+        },
+        "saga_id": {
+          "format": "uuid",
+          "title": "Saga Id",
+          "type": "string"
+        },
+        "saga_type": {
+          "enum": [
+            "TRANSFER",
+            "DEPOSIT",
+            "WITHDRAWAL",
+            "REVERSAL"
+          ],
+          "title": "SagaType",
+          "type": "string"
+        },
+        "service": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Service"
+        },
+        "status": {
+          "enum": [
+            "RUNNING",
+            "AWAITING_REVIEW",
+            "COMPENSATING",
+            "COMPLETED",
+            "FAILED",
+            "CANCELLED",
+            "STUCK"
+          ],
+          "title": "SagaStatus",
+          "type": "string"
+        },
+        "step": {
+          "title": "Step",
+          "type": "string"
+        },
+        "step_status": {
+          "title": "Step Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "saga_id",
+        "payment_id",
+        "saga_type",
+        "status",
+        "step",
+        "step_status",
+        "occurred_at"
+      ],
+      "title": "SagaStateChanged",
+      "type": "object"
+    },
+    "producer": {
+      "title": "Producer",
+      "type": "string"
+    },
+    "schema_version": {
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "event_type",
+    "correlation_id",
+    "producer",
+    "key",
+    "payload"
+  ],
+  "title": "saga.state_changed",
+  "type": "object"
+}

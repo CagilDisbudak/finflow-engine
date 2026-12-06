@@ -71,13 +71,13 @@ class ReportingMessageProcessor(MessageProcessor):
     """
 
     def process(self, topic: str, key: str | None, value: bytes, headers=None,  # noqa: ANN001
-                partition: int | None = None, offset: int | None = None) -> Outcome:
+                partition: int | None = None, offset: int | None = None, forward=None) -> Outcome:  # noqa: ANN001
         if topic.startswith("dlq."):
             recycle_connections()
             record_dlq_message(topic, key, value, headers, partition, offset)
             KAFKA_CONSUMED.labels(self.service, topic, "dlq", Outcome.PROCESSED).inc()
             return Outcome.PROCESSED
-        return super().process(topic, key, value, headers, partition, offset)
+        return super().process(topic, key, value, headers, partition, offset, forward=forward)
 
 
 def build_processor(producer: Producer) -> ReportingMessageProcessor:

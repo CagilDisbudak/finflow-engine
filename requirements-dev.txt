@@ -8,3 +8,4 @@ ruff>=0.8
 mypy>=1.13
 locust>=2.32
 httpx>=0.28
+jsonschema>=4.23

@@ -829,6 +829,7 @@
     "producer": "Üretici",
     "occurredAt": "Gerçekleşme",
     "coordinates": "Bölüm:ofset",
+    "schema": "Kayıtlı şema",
     "empty": "Olay bulunamadı",
     "event": "Olay",
     "showFlow": "Akışın tamamını göster",

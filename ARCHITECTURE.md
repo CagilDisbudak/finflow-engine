@@ -236,7 +236,10 @@ Operation ids (reservation/capture keys) are `"<payment_id>"` for the forward fl
   "payload": { }
 }
 ```
-Kafka headers mirror `event_type`, `schema_version`, `correlation_id`, plus W3C `traceparent`.
+Kafka headers mirror `event_type`, `schema_version`, `correlation_id`, plus W3C `traceparent` and – when the schema
+registry is configured – `schema_subject` / `schema_id`. Every event type is registered in the schema registry
+(Karapace, Confluent API) as JSON Schema subject `finflow.<event_type>.v<schema_version>` with `BACKWARD_TRANSITIVE`
+compatibility; reviewed snapshots live in `contracts/schemas/` and CI rejects incompatible changes (ADR-0009).
 
 ### 7.2 Topics, keys and consumer groups
 | Topic | Producer | Key | Consumer groups |
@@ -269,8 +272,11 @@ Kafka headers mirror `event_type`, `schema_version`, `correlation_id`, plus W3C 
 * Consumer groups are named `<service>-service` (e.g. `orchestrator-service`).
 
 ### 7.3 Delivery semantics
-* Producers: `acks=all`, `enable.idempotence=true`. Outbox relay publishes rows in id order, marks them
-  published only after broker acknowledgement, and stops a batch at the first failure (preserves order).
+* Producers: `acks=all`, `enable.idempotence=true`, and **transactional** in every worker (`KAFKA_TRANSACTIONS`,
+  `transactional.id = <client id>-<hostname>`). The outbox relay publishes rows in id order, one Kafka transaction
+  per batch, and marks them published only after the commit; consumers read `read_committed`, so a batch is
+  visible completely or not at all. If one message fails the transaction is aborted: only that row backs off,
+  the others are retried at once, later rows of its key wait (preserves order).
   With several worker replicas only one relay publishes at a time (`pg_try_advisory_xact_lock` per service),
   so batches never overlap and a later event of a payment cannot overtake an earlier one; a replica whose
   broker connection fails backs off so a healthy replica takes over.
@@ -282,6 +288,11 @@ Kafka headers mirror `event_type`, `schema_version`, `correlation_id`, plus W3C 
 * Consumers: manual commit **after** the handler's DB transaction commits → at-least-once delivery.
 * Idempotent consumers: each handler runs `INSERT INTO processed_events(consumer, event_id) … ON
   CONFLICT DO NOTHING` inside its business transaction; duplicates are skipped and acknowledged.
+* Read-process-write: in single-message mode the move to `retry.<group>` / `dlq.<group>` and the consumed offset are
+  committed in one transaction (`send_offsets_to_transaction`) – a crash can neither lose the message nor forward
+  it twice. Batch mode forwards without offsets (a batch's offsets move only after its DB commit).
+* Offsets are not contiguous (each transaction leaves a commit marker); at partition EOF consumers commit the end
+  offset, so lag returns to 0 at rest – never past a partition that is paused or was rewound after a failure.
 * Failures: `RetryableError` / unexpected errors → `retry.<group>` with headers `x-original-topic`,
   `x-attempt`, `x-not-before` (exponential backoff 1s, 2s, 4s, 8s, 16s + jitter); after
   `KAFKA_MAX_RETRIES` (5) → `dlq.<group>`. `NonRetryableError` or schema-invalid messages → DLQ directly.
@@ -471,7 +482,10 @@ finflow-engine/
   farklı topic'ler ve anahtarlar arasında sıralama garantisi yoktur. En az bir kez teslim (at-least-once)
   tek başına "tam olarak bir kez iş etkisi" sağlamaz; bu, inbox tablosu ve doğal benzersiz anahtarlarla
   (referans, operation_id) elde edilir. Hatalı mesajlar üstel geri çekilmeli retry topic'ine, azami
-  denemeden sonra DLQ'ya gider.
+  denemeden sonra DLQ'ya gider. Worker üreticileri transaction kullanır: relay partisi tek transaction'dır
+  (`read_committed` tüketici ya hepsini ya hiçbirini görür), retry/DLQ taşıması okunan ofsetle aynı transaction'da
+  commit edilir. Her olay tipi şema kaydında (Karapace) `finflow.<olay>.v<sürüm>` subject'iyle
+  `BACKWARD_TRANSITIVE` uyumlulukla kayıtlıdır; CI uyumsuz değişikliği reddeder (ADR-0009).
 * **Ölçekleme:** Worker'lar yatay ölçeklenir (`<SERVİS>_WORKER_REPLICAS`, topic başına 6 partition'a kadar).
   Tüketiciler `range` atamasıyla her topic'i kopyalara eşit böler; outbox relay'lerinden aynı anda yalnızca biri
   yayımlar (servis başına işlem kapsamlı advisory lock), böylece anahtar bazlı sıralama korunur. Raporlama

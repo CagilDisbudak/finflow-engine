@@ -62,7 +62,7 @@ paranın kaybolmadığını ya da yoktan var olmadığını doğrulamanızı sa�
 | **Çok para birimi** | Tek kullanımlık kur teklifli dövizli transferler (marj, 60 sn fiyat garantisi), döviz pozisyon hesaplarıyla para birimi başına dengeli kayıtlar, marj geliri, gerçekleşmemiş kâr/zarara periyodik kur değerlemesi |
 | **Idempotency** | İstemci ve işlem bazında `Idempotency-Key`, istek parmak izi, uyumsuzlukta `409`, veritabanı benzersiz anahtarıyla eşzamanlılık güvenliği |
 | **Dağıtık işlemler** | Kafka üzerinde kalıcı durumlu orkestrasyonlu sagalar, zaman aşımı, idempotent yeniden gönderim, telafi, takılı saga tespiti |
-| **Mesajlaşma** | Her serviste transactional outbox, inbox ile tekilleştirme, üstel geri çekilmeli retry topic'leri, ölü mektup kuyrukları (DLQ), lag izleme |
+| **Mesajlaşma** | Her serviste transactional outbox, Kafka transaction'ları (atomik outbox partileri, ofsetiyle birlikte commit edilen retry/DLQ taşımaları), inbox ile tekilleştirme, üstel geri çekilmeli retry topic'leri, ölü mektup kuyrukları (DLQ), uyumluluk kapılı şema kaydı, lag izleme |
 | **Tutarlılık** | Satır kilitleri, CHECK kısıtları, benzersiz işlem kimlikleri – eşzamanlılık testleri çift harcama olmadığını kanıtlar |
 | **Dolandırıcılık** | 7 davranışsal kural + sentetik veriyle eğitilmiş Isolation Forest, risk seviyeleri, manuel inceleme, isteğe bağlı LLM açıklaması |
 | **Mutabakat** | 7 periyodik kontrol: defter ↔ hesap bakiyeleri, bekleyen ödemeler, takılı sagalar, outbox birikimi, süresi dolmuş rezervasyonlar … |
@@ -106,7 +106,7 @@ değeridir (varsayılan `Demo!Pass2026`). Boş formla başlamak için `FRONTEND_
 | **Müşteri** | `alice@`, `bob@`, `carol@`, `deniz@`, `emre@finflow.local` | Kendi hesapları, cüzdanlar, transferler, iadeler, bildirimler |
 
 Ana makine portları diğer yerel ortamlarla çakışmayacak şekilde seçildi: gateway 8800, servisler 8801–8808, arayüz
-5173, PostgreSQL 15432, Redis 16379, Kafka 19094, Grafana 13000.
+5173, PostgreSQL 15432, Redis 16379, Kafka 19094, şema kaydı 18081, Grafana 13000.
 
 ---
 
@@ -501,7 +501,10 @@ Para JSON'da her zaman ondalık bir **metin** olarak gönderilir (`"200.00"`); f
 **Kafka olayları** – 35 konu üzerinde 40 sürümlü olay / komut türü; her birinde `event_id`, `event_type`,
 `schema_version`, `occurred_at`, `correlation_id`, `causation_id`, `producer`, `key`, `payload` bulunur. Otomatik
 üretilen başvuru: [docs/events.md](docs/events.md). Sıralama bölüm anahtarı (`payment_id`) bazında garanti edilir;
-tüketiciler idempotenttir; hatalar önce `retry.<grup>`, sonra `dlq.<grup>` konusuna gider.
+tüketiciler idempotenttir; hatalar önce `retry.<grup>`, sonra `dlq.<grup>` konusuna gider. Outbox partileri ve
+retry/DLQ taşımaları Kafka transaction'larıdır (tüketiciler `read_committed` okur). Her olay tipi şema kaydında
+kayıtlıdır (`http://localhost:18081`, subject `finflow.<olay>.v<n>`, `BACKWARD_TRANSITIVE`); anlık görüntüler
+[contracts/schemas/](contracts/schemas) altındadır, `make schemas-check` ve CI uyumsuz değişikliği reddeder ([ADR-0009](docs/adr/0009-kafka-transactions-and-schema-registry.md)).
 
 **Güvenlik** – [SECURITY.md](SECURITY.md): yenileme rotasyonlu RS256 JWT, nesne düzeyi yetkilendirmeli beş rol
 (başka müşterilerin nesneleri için `403` yerine `404`), hız sınırlama, denetim izi, hassas alanların maskelenmesi,
@@ -527,6 +530,7 @@ ortam değişkenlerinden gizli bilgiler, Kubernetes NetworkPolicy'leri, root olm
 | Arayüz (lint, birim testleri, derleme) | `make frontend-test` |
 | Çalışan sisteme karşı uçtan uca değişmez kontrolleri | `make e2e` |
 | Gerçek ağ hataları (Toxiproxy: DB gecikmesi/kesintisi, askıda kalan HTTP bağımlılığı, bağlantı sıfırlama) | önce `make chaos-up`, sonra `make chaos-network` |
+| Olay sözleşmeleri: anlık görüntüler güncel ve şema kaydında `HEAD` ile uyumlu | `make schemas-check` (`make schemas` yeniden üretir) |
 | Yük testleri (Locust) | `make load-100`, `make load-500`, `make load-1000` |
 
 Kapsam: birim, entegrasyon, API, saga telafisi, outbox, yinelenen olaylar, idempotency, eşzamanlılık / çift harcama,
@@ -535,7 +539,7 @@ defter için Hypothesis özellik testleri, dolandırıcılık, yetkilendirme ve 
 **Doğrulama durumu (2026-12-06)**
 | Kontrol | Sonuç |
 |---|---|
-| Python test grupları (10 grup, gerçek PostgreSQL) | ~2.250 test geçiyor |
+| Python test grupları (10 grup, gerçek PostgreSQL + Kafka + şema kaydı) | ~2.270 test geçiyor |
 | Arayüz (lint, 102 birim testi, üretim derlemesi) | geçiyor |
 | Boş durumdan `docker compose up --build` | tüm servisler 2 dakikadan kısa sürede sağlıklı, demo verisi yüklü |
 | Uçtan uca değişmez kontrolleri (`make e2e`, dövizli dahil) | 39 / 39 |
@@ -562,7 +566,7 @@ scripts/              seed, uçtan uca kontroller, hata senaryoları, k8s ürete
 
 ## Yol haritası
 - [x] Kur teklifli çok para birimli transferler ve kur farkı kayıtları
-- [ ] Oku-işle-yaz tüketicileri için Kafka transaction'ları; şema kaydı (Avro / Protobuf)
+- [x] Oku-işle-yaz tüketicileri için Kafka transaction'ları; şema kaydı (Karapace ile JSON Schema – Avro/Protobuf bilinçli olarak kullanılmadı, bkz. ADR-0009)
 - [ ] Kiracı bazlı bölümleme ve parçalanmış defterler
 - [ ] mTLS servis ağı, Vault tabanlı gizli bilgiler, OIDC girişi
 - [ ] Anlık görüntülü olay kaynaklı okuma modelleri; alternatif outbox aktarıcısı olarak CDC (Debezium)

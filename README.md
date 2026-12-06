@@ -59,7 +59,7 @@ lab, and verify that no money is ever lost or created.
 | **Multi-currency** | Cross-currency transfers with single-use FX quotes (spread, 60 s price guarantee), entries balanced per currency through FX position accounts, spread revenue, periodic FX revaluation into unrealised P&L |
 | **Idempotency** | `Idempotency-Key` scoped per client & operation, request fingerprints, `409` on mismatch, concurrency-safe via DB unique keys |
 | **Distributed transactions** | Orchestrated sagas over Kafka with persisted state, timeouts, idempotent resends, compensation, stuck-saga detection |
-| **Messaging** | Transactional outbox in every service, inbox de-duplication, retry topics with exponential backoff, dead-letter queues, lag monitoring |
+| **Messaging** | Transactional outbox in every service, Kafka transactions (atomic outbox batches, retry/DLQ moves committed with their offset), inbox de-duplication, retry topics with exponential backoff, dead-letter queues, schema registry with compatibility gates, lag monitoring |
 | **Consistency** | Row-level locking, CHECK constraints, unique operation ids – concurrency tests prove there is no double spending |
 | **Fraud** | 7 behavioural rules + an Isolation Forest trained on synthetic data, risk levels, manual review, optional LLM explanations |
 | **Reconciliation** | 7 periodic checks: ledger vs. account balances, pending payments, stuck sagas, outbox backlog, expired reservations … |
@@ -102,7 +102,7 @@ switch to another role with one click. All demo users share the password `DEMO_U
 | **Customer** | `alice@`, `bob@`, `carol@`, `deniz@`, `emre@finflow.local` | Own accounts, wallets, transfers, refunds, notifications |
 
 Host ports were chosen to avoid clashes with other local stacks: gateway 8800, services 8801–8808, frontend 5173,
-PostgreSQL 15432, Redis 16379, Kafka 19094, Grafana 13000.
+PostgreSQL 15432, Redis 16379, Kafka 19094, schema registry 18081, Grafana 13000.
 
 ---
 
@@ -488,7 +488,10 @@ Money is always a decimal **string** in JSON (`"200.00"`); floats are rejected w
 **Kafka events** – 40 versioned event / command types on 35 topics, each with `event_id`, `event_type`,
 `schema_version`, `occurred_at`, `correlation_id`, `causation_id`, `producer`, `key`, `payload`. Generated
 reference: [docs/events.md](docs/events.md). Ordering is guaranteed per partition key (`payment_id`); consumers are
-idempotent; failures go to `retry.<group>` and then `dlq.<group>`.
+idempotent; failures go to `retry.<group>` and then `dlq.<group>`. Outbox batches and retry/DLQ moves are Kafka
+transactions (consumers read `read_committed`). Every event type is registered in the schema registry
+(`http://localhost:18081`, subject `finflow.<event_type>.v<n>`, `BACKWARD_TRANSITIVE`); snapshots live in
+[contracts/schemas/](contracts/schemas) and `make schemas-check` / CI reject incompatible changes ([ADR-0009](docs/adr/0009-kafka-transactions-and-schema-registry.md)).
 
 **Security** – [SECURITY.md](SECURITY.md): RS256 JWT with refresh rotation, five roles with object-level
 authorization (`404` instead of `403` for other customers' objects), rate limiting, audit trail, masking of
@@ -514,6 +517,7 @@ sensitive fields, secrets from the environment, Kubernetes NetworkPolicies, non-
 | Frontend (lint, unit tests, build) | `make frontend-test` |
 | End-to-end invariants against the running stack | `make e2e` |
 | Real network faults (Toxiproxy: DB latency/outage, hung HTTP dependency, connection resets) | `make chaos-up` then `make chaos-network` |
+| Event contracts: snapshots current + compatible with `HEAD` in the schema registry | `make schemas-check` (`make schemas` regenerates) |
 | Load tests (Locust) | `make load-100`, `make load-500`, `make load-1000` |
 
 Coverage includes unit, integration, API, saga compensation, outbox, duplicate events, idempotency, concurrency /
@@ -522,7 +526,7 @@ double-spending, Hypothesis property tests for the ledger, fraud, authorization 
 **Verification status (2026-12-06)**
 | Check | Result |
 |---|---|
-| Python test suites (10 suites, real PostgreSQL) | ~2,250 tests passing |
+| Python test suites (10 suites, real PostgreSQL + Kafka + schema registry) | ~2,270 tests passing |
 | Frontend (lint, 102 unit tests, production build) | passing |
 | `docker compose up --build` from an empty state | all services healthy in < 2 min, demo data seeded |
 | End-to-end invariant checks (`make e2e`, incl. cross-currency) | 39 / 39 |
@@ -549,7 +553,7 @@ scripts/              seed, end-to-end checks, failure scenarios, k8s generator
 
 ## Roadmap
 - [x] Multi-currency transfers with FX quotes and FX revaluation entries
-- [ ] Kafka transactions for read-process-write consumers; schema registry (Avro / Protobuf)
+- [x] Kafka transactions for read-process-write consumers; schema registry (JSON Schema via Karapace – Avro/Protobuf deliberately not used, see ADR-0009)
 - [ ] Per-tenant partitioning and sharded ledgers
 - [ ] mTLS service mesh, Vault-based secrets, OIDC login
 - [ ] Event-sourced read models with snapshotting; CDC (Debezium) as an alternative outbox relay

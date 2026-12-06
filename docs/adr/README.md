@@ -10,3 +10,4 @@
 | [0006](0006-saga-orchestration.md) | Why saga orchestration / Saga orkestrasyonu neden |
 | [0007](0007-consistency-boundaries.md) | Where strong and eventual consistency are used / Güçlü ve nihai tutarlılık nerede |
 | [0008](0008-double-spending-prevention.md) | How double spending is prevented / Çift harcama nasıl önlenir |
+| [0009](0009-kafka-transactions-and-schema-registry.md) | Kafka transactions and a schema registry / Kafka transaction'ları ve şema kaydı |

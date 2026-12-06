@@ -829,6 +829,7 @@
     "producer": "Producer",
     "occurredAt": "Occurred",
     "coordinates": "Partition:offset",
+    "schema": "Registered schema",
     "empty": "No events found",
     "event": "Event",
     "showFlow": "Show the whole flow",

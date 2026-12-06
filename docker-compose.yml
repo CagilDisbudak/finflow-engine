@@ -10,6 +10,10 @@ x-python-env: &python-env
   REDIS_URL: redis://redis:6379/0
   CHAOS_REDIS_URL: redis://redis:6379/0
   KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  # Worker producers are transactional (outbox batches, retry/DLQ moves); "false" falls back to plain idempotence.
+  # Worker üreticileri transaction kullanır; "false" yalnızca idempotent üreticiye döner.
+  KAFKA_TRANSACTIONS: ${KAFKA_TRANSACTIONS:-true}
+  SCHEMA_REGISTRY_URL: http://schema-registry:8081
   JWKS_URL: http://identity:8801/.well-known/jwks.json
   JWT_ISSUER: ${JWT_ISSUER:-finflow-identity}
   JWT_AUDIENCE: ${JWT_AUDIENCE:-finflow-api}
@@ -49,6 +53,7 @@ x-depends-core: &depends-core
   postgres: { condition: service_healthy }
   redis: { condition: service_healthy }
   kafka-init: { condition: service_completed_successfully }
+  schema-init: { condition: service_completed_successfully }
 
 services:
   # ------------------------------------------------------------------ infrastructure / altyapı
@@ -137,6 +142,56 @@ services:
       kafka: { condition: service_healthy }
       ledger: { condition: service_started }
     entrypoint: ["python", "-m", "finflow_common.messaging.topics", "--bootstrap", "kafka:9092", "--replication", "1"]
+    restart: "no"
+    networks: [finflow]
+
+  # Confluent-compatible schema registry (Karapace, stores schemas in the `_schemas` topic).
+  # Confluent uyumlu şema kaydı (Karapace; şemaları `_schemas` topic'inde tutar).
+  schema-registry:
+    image: ghcr.io/aiven-open/karapace:6.2.4
+    # Watchdog: exits when the registry stays unready (Karapace may not recover after a broker stall).
+    # Watchdog: kayıt uzun süre hazır olmazsa çıkar (Karapace broker takılmasından sonra toparlanmayabilir).
+    entrypoint: ["python3", "/opt/finflow/watchdog.py"]
+    volumes: ["./infra/schema-registry/watchdog.py:/opt/finflow/watchdog.py:ro"]
+    restart: unless-stopped
+    depends_on:
+      kafka: { condition: service_healthy }
+    environment:
+      KARAPACE_KARAPACE_REGISTRY: "true"
+      KARAPACE_HOST: 0.0.0.0
+      KARAPACE_PORT: "8081"
+      KARAPACE_ADVERTISED_HOSTNAME: schema-registry
+      KARAPACE_BOOTSTRAP_URI: kafka:9092
+      KARAPACE_CLIENT_ID: schema-registry
+      KARAPACE_GROUP_ID: schema-registry
+      KARAPACE_MASTER_ELIGIBILITY: "true"
+      KARAPACE_TOPIC_NAME: _schemas
+      KARAPACE_REPLICATION_FACTOR: "1"
+      KARAPACE_COMPATIBILITY: BACKWARD_TRANSITIVE
+      KARAPACE_LOG_LEVEL: WARNING
+    ports: ["127.0.0.1:${SCHEMA_REGISTRY_HOST_PORT:-18081}:8081"]
+    healthcheck:
+      # Healthy only once the schema reader caught up and a primary is elected (writes are forwarded to it).
+      # Şema okuyucusu yetiştiğinde ve birincil seçildiğinde sağlıklı (yazmalar birincile iletilir).
+      test: ["CMD", "python3", "-c", "import json,sys,urllib.request as u; s=json.load(u.urlopen('http://localhost:8081/_health', timeout=3))['status']; sys.exit(0 if s.get('schema_registry_ready') and s.get('schema_registry_primary_url') else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    networks: [finflow]
+    deploy:
+      resources:
+        limits:
+          memory: 320m
+
+  # Deploy gate: registers the schemas of the code being started; an incompatible change stops the workers.
+  # Dağıtım kapısı: başlatılan kodun şemalarını kaydeder; uyumsuz değişiklik worker'ları durdurur.
+  schema-init:
+    image: finflow/ledger:local
+    depends_on:
+      schema-registry: { condition: service_healthy }
+      ledger: { condition: service_started }
+    entrypoint: ["python", "-m", "finflow_common.events.registry", "register", "--url", "http://schema-registry:8081"]
     restart: "no"
     networks: [finflow]
 

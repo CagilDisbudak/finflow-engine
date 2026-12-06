@@ -1,0 +1,189 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "description": "Post a balanced journal entry.",
+  "properties": {
+    "causation_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Causation Id"
+    },
+    "correlation_id": {
+      "title": "Correlation Id",
+      "type": "string"
+    },
+    "event_id": {
+      "format": "uuid",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "event_type": {
+      "enum": [
+        "ledger.post_entry"
+      ],
+      "title": "Event Type",
+      "type": "string"
+    },
+    "key": {
+      "title": "Key",
+      "type": "string"
+    },
+    "occurred_at": {
+      "format": "date-time",
+      "title": "Occurred At",
+      "type": "string"
+    },
+    "payload": {
+      "additionalProperties": false,
+      "properties": {
+        "currency": {
+          "title": "Currency",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "entry_type": {
+          "enum": [
+            "TRANSFER",
+            "DEPOSIT",
+            "WITHDRAWAL",
+            "REFUND",
+            "REVERSAL",
+            "FX_REVALUATION"
+          ],
+          "title": "EntryType",
+          "type": "string"
+        },
+        "lines": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "account_ref": {
+                "title": "Account Ref",
+                "type": "string"
+              },
+              "amount": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "title": "Amount"
+              },
+              "currency": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Currency"
+              },
+              "direction": {
+                "enum": [
+                  "DEBIT",
+                  "CREDIT"
+                ],
+                "title": "Direction",
+                "type": "string"
+              }
+            },
+            "required": [
+              "account_ref",
+              "direction",
+              "amount"
+            ],
+            "title": "LedgerLine",
+            "type": "object"
+          },
+          "minItems": 2,
+          "title": "Lines",
+          "type": "array"
+        },
+        "payment_id": {
+          "format": "uuid",
+          "title": "Payment Id",
+          "type": "string"
+        },
+        "reference": {
+          "title": "Reference",
+          "type": "string"
+        },
+        "saga_id": {
+          "format": "uuid",
+          "title": "Saga Id",
+          "type": "string"
+        },
+        "step": {
+          "enum": [
+            "VALIDATE_ACCOUNTS",
+            "FRAUD_CHECK",
+            "AWAITING_REVIEW",
+            "RESERVE_FUNDS",
+            "POST_LEDGER",
+            "CAPTURE_FUNDS",
+            "CREDIT_FUNDS",
+            "COMPLETE",
+            "RELEASE_FUNDS",
+            "POST_REVERSAL",
+            "FAIL"
+          ],
+          "title": "SagaStep",
+          "type": "string"
+        }
+      },
+      "required": [
+        "saga_id",
+        "payment_id",
+        "step",
+        "reference",
+        "entry_type",
+        "currency",
+        "lines"
+      ],
+      "title": "PostLedgerEntryCommand",
+      "type": "object"
+    },
+    "producer": {
+      "title": "Producer",
+      "type": "string"
+    },
+    "schema_version": {
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "event_type",
+    "correlation_id",
+    "producer",
+    "key",
+    "payload"
+  ],
+  "title": "ledger.post_entry",
+  "type": "object"
+}

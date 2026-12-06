@@ -63,6 +63,30 @@ jobs:
           path: ${{ matrix.target }}/coverage.xml
           if-no-files-found: ignore
 
+  schema-compat:
+    # Event contracts: snapshots match the code and stay compatible with the target branch (real registry).
+    # Olay sözleşmeleri: anlık görüntüler kodla aynı ve hedef dalla uyumlu (gerçek şema kaydı).
+    runs-on: ubuntu-latest
+    needs: lint
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ env.PYTHON_VERSION }}" }
+      - name: Install
+        run: |
+          uv venv .venv
+          uv pip install -p .venv -e libs/finflow-common
+      - name: Start Kafka and the schema registry
+        run: docker compose up -d --wait --wait-timeout 300 kafka schema-registry
+      - name: Check the contracts against the target branch
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then BASE="origin/${{ github.base_ref }}"; else BASE="${{ github.event.before }}"; fi
+          git rev-parse --verify -q "${BASE}^{commit}" >/dev/null || BASE=HEAD
+          PY=.venv/bin/python scripts/schema_compat.sh "$BASE" http://localhost:18081
+
   frontend:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }

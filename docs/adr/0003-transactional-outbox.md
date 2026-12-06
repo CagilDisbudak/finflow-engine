@@ -16,6 +16,9 @@ several worker replicas only one relay publishes at a time and per-key order is 
 N attempts (visible to reconciliation and dashboards). Consumers record processed event ids in
 `processed_events` (inbox) inside their own business transaction.
 
+Since ADR-0009 each relay batch is one Kafka transaction (all-or-nothing for `read_committed` consumers).
+ADR-0009'dan beri her relay partisi tek bir Kafka transaction'ıdır.
+
 ## Why at-least-once is not exactly-once
 The relay can crash after Kafka acknowledged a message but before the row is marked published → the message is
 published again. A consumer can crash after committing its DB transaction but before committing the Kafka

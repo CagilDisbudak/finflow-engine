@@ -10,6 +10,8 @@ data:
   LOG_FORMAT: json
   REDIS_URL: redis://redis:6379/0
   KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  KAFKA_TRANSACTIONS: "true"
+  SCHEMA_REGISTRY_URL: http://schema-registry:8081
   JWKS_URL: http://identity:8801/.well-known/jwks.json
   JWT_ISSUER: finflow-identity
   JWT_AUDIENCE: finflow-api

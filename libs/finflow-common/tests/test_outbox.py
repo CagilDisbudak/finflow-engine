@@ -231,3 +231,44 @@ def test_operator_discard_and_requeue_only_touch_failed_rows(session_factory):
         assert stats["failed"] == 0 and stats["discarded"] == 2 and stats["pending"] == 2
         first = s.get(messaging.OutboxMessage, ids[0])
         assert first.status == "DISCARDED" and first.last_error.startswith("discarded by operator: superseded")
+
+
+def test_aborted_transaction_backs_off_only_the_poison_row(session_factory):
+    """One poison message aborts the relay's Kafka transaction: only its row counts an attempt and backs off; the
+    collateral rows are published in the next round – except later rows of the poison key (per-key order).
+    Zehirli mesaj transaction'ı iptal eder: yalnızca onun satırı geri çekilir; diğerleri sonraki turda yayımlanır
+    (zehirli anahtarın sonraki satırları hariç – anahtar bazlı sıra)."""
+    with session_factory() as s, s.begin():
+        messaging.add(s, _event(1))
+        messaging.add(s, _event(9))  # poison
+        messaging.add(s, _event(2))
+        messaging.add(s, _event(9))  # later event of the poison key
+    with session_factory() as s:
+        ids = s.execute(select(messaging.OutboxMessage.id).order_by(messaging.OutboxMessage.id)).scalars().all()
+    producer = InMemoryProducer(transactional=True)
+    producer.poison_refs = {ids[1]}  # only the first k9 event is broken
+    relay = OutboxRelay(session_factory, messaging, producer)
+    assert relay.run_once() == 0
+    assert producer.messages == []  # nothing of the aborted transaction is visible
+    with session_factory() as s:
+        rows = s.execute(select(messaging.OutboxMessage).order_by(messaging.OutboxMessage.id)).scalars().all()
+        assert [r.attempts for r in rows] == [0, 1, 0, 0]
+        assert rows[1].last_error == "poison message"
+    assert relay.run_once() == 2
+    assert [m.key for m in producer.messages] == ["k1", "k2"]
+    with session_factory() as s:
+        assert [r.status for r in s.execute(select(messaging.OutboxMessage).order_by(messaging.OutboxMessage.id))
+                .scalars()] == ["PUBLISHED", "PENDING", "PUBLISHED", "PENDING"]
+
+
+def test_failed_transaction_without_a_culprit_backs_off_every_row(session_factory):
+    """Commit timeout / broker gone: no message is to blame, so every row counts the attempt."""
+    with session_factory() as s, s.begin():
+        for i in range(3):
+            messaging.add(s, _event(i))
+    producer = InMemoryProducer(transactional=True)
+    producer.fail = True
+    relay = OutboxRelay(session_factory, messaging, producer)
+    assert relay.run_once() == 0
+    with session_factory() as s:
+        assert [r.attempts for r in s.execute(select(messaging.OutboxMessage)).scalars()] == [1, 1, 1]

@@ -1,0 +1,217 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "description": "Fraud assessment result.",
+  "properties": {
+    "causation_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Causation Id"
+    },
+    "correlation_id": {
+      "title": "Correlation Id",
+      "type": "string"
+    },
+    "event_id": {
+      "format": "uuid",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "event_type": {
+      "enum": [
+        "fraud.checked"
+      ],
+      "title": "Event Type",
+      "type": "string"
+    },
+    "key": {
+      "title": "Key",
+      "type": "string"
+    },
+    "occurred_at": {
+      "format": "date-time",
+      "title": "Occurred At",
+      "type": "string"
+    },
+    "payload": {
+      "additionalProperties": false,
+      "properties": {
+        "alert_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Alert Id"
+        },
+        "anomaly_score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Anomaly Score"
+        },
+        "assessment_id": {
+          "format": "uuid",
+          "title": "Assessment Id",
+          "type": "string"
+        },
+        "decision": {
+          "enum": [
+            "APPROVE",
+            "REVIEW",
+            "REJECT"
+          ],
+          "title": "FraudDecision",
+          "type": "string"
+        },
+        "model_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Version"
+        },
+        "payment_id": {
+          "format": "uuid",
+          "title": "Payment Id",
+          "type": "string"
+        },
+        "risk_level": {
+          "enum": [
+            "LOW",
+            "MEDIUM",
+            "HIGH",
+            "CRITICAL"
+          ],
+          "title": "RiskLevel",
+          "type": "string"
+        },
+        "risk_score": {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Risk Score",
+          "type": "integer"
+        },
+        "rule_hits": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "description": {
+                "title": "Description",
+                "type": "string"
+              },
+              "description_tr": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Description Tr"
+              },
+              "details": {
+                "additionalProperties": true,
+                "title": "Details",
+                "type": "object"
+              },
+              "rule": {
+                "title": "Rule",
+                "type": "string"
+              },
+              "score": {
+                "title": "Score",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "rule",
+              "score",
+              "description"
+            ],
+            "title": "RuleHit",
+            "type": "object"
+          },
+          "title": "Rule Hits",
+          "type": "array"
+        },
+        "saga_id": {
+          "format": "uuid",
+          "title": "Saga Id",
+          "type": "string"
+        },
+        "step": {
+          "enum": [
+            "VALIDATE_ACCOUNTS",
+            "FRAUD_CHECK",
+            "AWAITING_REVIEW",
+            "RESERVE_FUNDS",
+            "POST_LEDGER",
+            "CAPTURE_FUNDS",
+            "CREDIT_FUNDS",
+            "COMPLETE",
+            "RELEASE_FUNDS",
+            "POST_REVERSAL",
+            "FAIL"
+          ],
+          "title": "SagaStep",
+          "type": "string"
+        }
+      },
+      "required": [
+        "saga_id",
+        "payment_id",
+        "step",
+        "assessment_id",
+        "risk_score",
+        "risk_level",
+        "decision"
+      ],
+      "title": "FraudChecked",
+      "type": "object"
+    },
+    "producer": {
+      "title": "Producer",
+      "type": "string"
+    },
+    "schema_version": {
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "event_type",
+    "correlation_id",
+    "producer",
+    "key",
+    "payload"
+  ],
+  "title": "fraud.checked",
+  "type": "object"
+}

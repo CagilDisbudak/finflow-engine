@@ -17,6 +17,21 @@
 | `key` | string | Partition key | Bölümleme anahtarı |
 | `payload` | object | Type-specific body | Tipe özel içerik |
 
+## Headers / Başlıklar
+
+| Header | Description | Açıklama |
+|---|---|---|
+| `event_type`, `schema_version`, `correlation_id`, `event_id` | Envelope metadata (routing without parsing) | Zarf meta verisi (ayrıştırmadan yönlendirme) |
+| `traceparent` | W3C trace context | W3C iz bağlamı |
+| `schema_subject`, `schema_id` | Registry subject and id of the message's JSON Schema | Mesajın JSON Schema'sının kayıt subject'i ve kimliği |
+| `x-original-topic`, `x-attempt`, `x-error`, … | Retry/DLQ bookkeeping | Retry/DLQ bilgileri |
+
+## Delivery and contracts / Teslimat ve sözleşmeler
+
+* Outbox relays publish each batch in **one Kafka transaction**; consumers read `read_committed`, so a batch is visible completely or not at all. Moving a failed message to its retry/DLQ topic and committing its offset is one transaction too (read-process-write). See ADR-0009.
+* Every event type is registered in the **schema registry** (Karapace, Confluent API, `http://localhost:18081`) as subject `finflow.<event_type>.v<schema_version>` with `BACKWARD_TRANSITIVE` compatibility; snapshots live in `contracts/schemas/` (`make schemas`).
+* Relay partileri **tek Kafka transaction'ında** yayımlanır; tüketiciler `read_committed` okur. Başarısız mesajın retry/DLQ'ya taşınması ve ofsetinin commit'i de tek transaction'dır. Her olay tipi şema kaydında `finflow.<olay>.v<sürüm>` subject'iyle `BACKWARD_TRANSITIVE` uyumlulukla kayıtlıdır.
+
 ## Topics / Topic'ler
 
 | Topic | Partitions | Key | Description | Açıklama |
@@ -72,7 +87,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `account.capture_funds` (v1, command)
 
-* Topic: `account.commands` · Producer: `orchestrator-service`
+* Topic: `account.commands` · Producer: `orchestrator-service` · Registry subject: `finflow.account.capture_funds.v1`
 * EN: Capture a reservation (and credit destination).
 * TR: Rezervasyonu tahsil et (ve hedefe aktar).
 
@@ -183,7 +198,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `account.credit_funds` (v1, command)
 
-* Topic: `account.commands` · Producer: `orchestrator-service`
+* Topic: `account.commands` · Producer: `orchestrator-service` · Registry subject: `finflow.account.credit_funds.v1`
 * EN: Credit an account (deposit / reversal).
 * TR: Hesaba alacak kaydet.
 
@@ -277,7 +292,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `account.release_funds` (v1, command)
 
-* Topic: `account.commands` · Producer: `orchestrator-service`
+* Topic: `account.commands` · Producer: `orchestrator-service` · Registry subject: `finflow.account.release_funds.v1`
 * EN: Release a reservation.
 * TR: Rezervasyonu serbest bırak.
 
@@ -358,7 +373,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `account.reserve_funds` (v1, command)
 
-* Topic: `account.commands` · Producer: `orchestrator-service`
+* Topic: `account.commands` · Producer: `orchestrator-service` · Registry subject: `finflow.account.reserve_funds.v1`
 * EN: Reserve funds on an account.
 * TR: Hesapta fon rezerve et.
 
@@ -466,7 +481,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `account.validate_payment` (v1, command)
 
-* Topic: `account.commands` · Producer: `orchestrator-service`
+* Topic: `account.commands` · Producer: `orchestrator-service` · Registry subject: `finflow.account.validate_payment.v1`
 * EN: Validate source/destination accounts.
 * TR: Kaynak/hedef hesapları doğrula.
 
@@ -611,7 +626,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `fraud.evaluate_payment` (v1, command)
 
-* Topic: `fraud.commands` · Producer: `orchestrator-service`
+* Topic: `fraud.commands` · Producer: `orchestrator-service` · Registry subject: `finflow.fraud.evaluate_payment.v1`
 * EN: Evaluate fraud risk.
 * TR: Dolandırıcılık riskini değerlendir.
 
@@ -750,7 +765,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `ledger.post_entry` (v1, command)
 
-* Topic: `ledger.commands` · Producer: `orchestrator-service`
+* Topic: `ledger.commands` · Producer: `orchestrator-service` · Registry subject: `finflow.ledger.post_entry.v1`
 * EN: Post a balanced journal entry.
 * TR: Dengeli yevmiye kaydı oluştur.
 
@@ -913,7 +928,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `ledger.post_reversal` (v1, command)
 
-* Topic: `ledger.commands` · Producer: `orchestrator-service`
+* Topic: `ledger.commands` · Producer: `orchestrator-service` · Registry subject: `finflow.ledger.post_reversal.v1`
 * EN: Post a compensating reversal entry.
 * TR: Telafi edici ters kayıt oluştur.
 
@@ -1000,7 +1015,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `notification.requested` (v1, command)
 
-* Topic: `notification.requested` · Producer: `orchestrator-service`
+* Topic: `notification.requested` · Producer: `orchestrator-service` · Registry subject: `finflow.notification.requested.v1`
 * EN: Send a customer notification.
 * TR: Müşteri bildirimi gönder.
 
@@ -1065,7 +1080,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `payment.transition_status` (v1, command)
 
-* Topic: `payment.commands` · Producer: `orchestrator-service`
+* Topic: `payment.commands` · Producer: `orchestrator-service` · Registry subject: `finflow.payment.transition_status.v1`
 * EN: Move a payment to a new status.
 * TR: Ödemeyi yeni duruma taşı.
 
@@ -1194,7 +1209,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `account.created` (v1, event)
 
-* Topic: `account.created` · Producer: `account-service`
+* Topic: `account.created` · Producer: `account-service` · Registry subject: `finflow.account.created.v1`
 * EN: A bank account or wallet was opened.
 * TR: Bir banka hesabı veya cüzdan açıldı.
 
@@ -1294,7 +1309,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `account.status_changed` (v1, event)
 
-* Topic: `account.status_changed` · Producer: `account-service`
+* Topic: `account.status_changed` · Producer: `account-service` · Registry subject: `finflow.account.status_changed.v1`
 * EN: Account frozen, unfrozen or closed.
 * TR: Hesap donduruldu, çözüldü veya kapatıldı.
 
@@ -1387,7 +1402,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `account.validated` (v1, event)
 
-* Topic: `account.validated` · Producer: `account-service`
+* Topic: `account.validated` · Producer: `account-service` · Registry subject: `finflow.account.validated.v1`
 * EN: Accounts are valid for the payment.
 * TR: Hesaplar ödeme için geçerli.
 
@@ -1524,7 +1539,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `account.validation_failed` (v1, event)
 
-* Topic: `account.validation_failed` · Producer: `account-service`
+* Topic: `account.validation_failed` · Producer: `account-service` · Registry subject: `finflow.account.validation_failed.v1`
 * EN: Account validation failed.
 * TR: Hesap doğrulaması başarısız.
 
@@ -1598,7 +1613,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `audit.recorded` (v1, event)
 
-* Topic: `audit.recorded` · Producer: `*`
+* Topic: `audit.recorded` · Producer: `*` · Registry subject: `finflow.audit.recorded.v1`
 * EN: Audit trail record.
 * TR: Denetim izi kaydı.
 
@@ -1729,7 +1744,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `customer.registered` (v1, event)
 
-* Topic: `customer.registered` · Producer: `identity-service`
+* Topic: `customer.registered` · Producer: `identity-service` · Registry subject: `finflow.customer.registered.v1`
 * EN: A customer registered.
 * TR: Bir müşteri kayıt oldu.
 
@@ -1785,7 +1800,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `fraud.checked` (v1, event)
 
-* Topic: `fraud.checked` · Producer: `fraud-service`
+* Topic: `fraud.checked` · Producer: `fraud-service` · Registry subject: `finflow.fraud.checked.v1`
 * EN: Fraud assessment result.
 * TR: Dolandırıcılık değerlendirme sonucu.
 
@@ -1979,7 +1994,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `fraud.reviewed` (v1, event)
 
-* Topic: `fraud.reviewed` · Producer: `fraud-service`
+* Topic: `fraud.reviewed` · Producer: `fraud-service` · Registry subject: `finflow.fraud.reviewed.v1`
 * EN: Analyst review decision.
 * TR: Analist inceleme kararı.
 
@@ -2073,7 +2088,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `funds.capture_failed` (v1, event)
 
-* Topic: `funds.capture_failed` · Producer: `account-service`
+* Topic: `funds.capture_failed` · Producer: `account-service` · Registry subject: `finflow.funds.capture_failed.v1`
 * EN: Capture failed.
 * TR: Tahsil başarısız.
 
@@ -2153,7 +2168,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `funds.captured` (v1, event)
 
-* Topic: `funds.captured` · Producer: `account-service`
+* Topic: `funds.captured` · Producer: `account-service` · Registry subject: `finflow.funds.captured.v1`
 * EN: Reservation captured.
 * TR: Rezervasyon tahsil edildi.
 
@@ -2290,7 +2305,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `funds.credit_failed` (v1, event)
 
-* Topic: `funds.credit_failed` · Producer: `account-service`
+* Topic: `funds.credit_failed` · Producer: `account-service` · Registry subject: `finflow.funds.credit_failed.v1`
 * EN: Credit failed.
 * TR: Alacak kaydı başarısız.
 
@@ -2377,7 +2392,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `funds.credited` (v1, event)
 
-* Topic: `funds.credited` · Producer: `account-service`
+* Topic: `funds.credited` · Producer: `account-service` · Registry subject: `finflow.funds.credited.v1`
 * EN: Account credited.
 * TR: Hesaba alacak kaydedildi.
 
@@ -2471,7 +2486,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `funds.released` (v1, event)
 
-* Topic: `funds.released` · Producer: `account-service`
+* Topic: `funds.released` · Producer: `account-service` · Registry subject: `finflow.funds.released.v1`
 * EN: Reservation released.
 * TR: Rezervasyon serbest bırakıldı.
 
@@ -2585,7 +2600,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `funds.reservation_failed` (v1, event)
 
-* Topic: `funds.reservation_failed` · Producer: `account-service`
+* Topic: `funds.reservation_failed` · Producer: `account-service` · Registry subject: `finflow.funds.reservation_failed.v1`
 * EN: Reservation failed.
 * TR: Rezervasyon başarısız.
 
@@ -2672,7 +2687,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `funds.reserved` (v1, event)
 
-* Topic: `funds.reserved` · Producer: `account-service`
+* Topic: `funds.reserved` · Producer: `account-service` · Registry subject: `finflow.funds.reserved.v1`
 * EN: Funds reserved.
 * TR: Fon rezerve edildi.
 
@@ -2786,7 +2801,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `ledger.posted` (v1, event)
 
-* Topic: `ledger.posted` · Producer: `ledger-service`
+* Topic: `ledger.posted` · Producer: `ledger-service` · Registry subject: `finflow.ledger.posted.v1`
 * EN: Balanced entry posted.
 * TR: Dengeli kayıt deftere işlendi.
 
@@ -3017,7 +3032,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `ledger.posting_failed` (v1, event)
 
-* Topic: `ledger.posting_failed` · Producer: `ledger-service`
+* Topic: `ledger.posting_failed` · Producer: `ledger-service` · Registry subject: `finflow.ledger.posting_failed.v1`
 * EN: Posting rejected.
 * TR: Kayıt reddedildi.
 
@@ -3097,7 +3112,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `notification.sent` (v1, event)
 
-* Topic: `notification.sent` · Producer: `notification-service`
+* Topic: `notification.sent` · Producer: `notification-service` · Registry subject: `finflow.notification.sent.v1`
 * EN: Notification delivered.
 * TR: Bildirim gönderildi.
 
@@ -3168,7 +3183,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `payment.cancellation_requested` (v1, event)
 
-* Topic: `payment.cancellation_requested` · Producer: `payment-service`
+* Topic: `payment.cancellation_requested` · Producer: `payment-service` · Registry subject: `finflow.payment.cancellation_requested.v1`
 * EN: Cancellation of an in-flight payment requested.
 * TR: İşlemdeki bir ödemenin iptali istendi.
 
@@ -3219,7 +3234,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `payment.cancelled` (v1, event)
 
-* Topic: `payment.cancelled` · Producer: `payment-service`
+* Topic: `payment.cancelled` · Producer: `payment-service` · Registry subject: `finflow.payment.cancelled.v1`
 * EN: Payment cancelled.
 * TR: Ödeme iptal edildi.
 
@@ -3445,7 +3460,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `payment.completed` (v1, event)
 
-* Topic: `payment.completed` · Producer: `payment-service`
+* Topic: `payment.completed` · Producer: `payment-service` · Registry subject: `finflow.payment.completed.v1`
 * EN: Payment completed.
 * TR: Ödeme tamamlandı.
 
@@ -3671,7 +3686,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `payment.failed` (v1, event)
 
-* Topic: `payment.failed` · Producer: `payment-service`
+* Topic: `payment.failed` · Producer: `payment-service` · Registry subject: `finflow.payment.failed.v1`
 * EN: Payment failed (after compensation).
 * TR: Ödeme başarısız oldu (telafi sonrası).
 
@@ -3897,7 +3912,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `payment.rejected` (v1, event)
 
-* Topic: `payment.rejected` · Producer: `payment-service`
+* Topic: `payment.rejected` · Producer: `payment-service` · Registry subject: `finflow.payment.rejected.v1`
 * EN: Payment rejected by validation or fraud.
 * TR: Ödeme doğrulama veya dolandırıcılık kontrolünce reddedildi.
 
@@ -4123,7 +4138,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `payment.requested` (v1, event)
 
-* Topic: `payment.requested` · Producer: `payment-service`
+* Topic: `payment.requested` · Producer: `payment-service` · Registry subject: `finflow.payment.requested.v1`
 * EN: A payment was accepted and must be processed.
 * TR: Bir ödeme kabul edildi ve işlenmeli.
 
@@ -4321,7 +4336,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `payment.reversal_requested` (v1, event)
 
-* Topic: `payment.reversal_requested` · Producer: `payment-service`
+* Topic: `payment.reversal_requested` · Producer: `payment-service` · Registry subject: `finflow.payment.reversal_requested.v1`
 * EN: Reversal of a completed payment requested.
 * TR: Tamamlanmış bir ödemenin ters kaydı istendi.
 
@@ -4472,7 +4487,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `payment.reversed` (v1, event)
 
-* Topic: `payment.reversed` · Producer: `payment-service`
+* Topic: `payment.reversed` · Producer: `payment-service` · Registry subject: `finflow.payment.reversed.v1`
 * EN: Payment reversed with compensating entries.
 * TR: Ödeme telafi kayıtlarıyla ters çevrildi.
 
@@ -4698,7 +4713,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `payment.status_changed` (v1, event)
 
-* Topic: `payment.status_changed` · Producer: `payment-service`
+* Topic: `payment.status_changed` · Producer: `payment-service` · Registry subject: `finflow.payment.status_changed.v1`
 * EN: Any payment status transition.
 * TR: Herhangi bir ödeme durum geçişi.
 
@@ -4924,7 +4939,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `payment.validated` (v1, event)
 
-* Topic: `payment.validated` · Producer: `payment-service`
+* Topic: `payment.validated` · Producer: `payment-service` · Registry subject: `finflow.payment.validated.v1`
 * EN: Accounts validated (VALIDATING → FRAUD_CHECK).
 * TR: Hesaplar doğrulandı.
 
@@ -5150,7 +5165,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `reconciliation.completed` (v1, event)
 
-* Topic: `reconciliation.completed` · Producer: `reporting-service`
+* Topic: `reconciliation.completed` · Producer: `reporting-service` · Registry subject: `finflow.reconciliation.completed.v1`
 * EN: Reconciliation run finished.
 * TR: Mutabakat çalışması tamamlandı.
 
@@ -5200,7 +5215,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 
 ### `saga.state_changed` (v1, event)
 
-* Topic: `saga.state_changed` · Producer: `orchestrator-service`
+* Topic: `saga.state_changed` · Producer: `orchestrator-service` · Registry subject: `finflow.saga.state_changed.v1`
 * EN: Saga step progressed.
 * TR: Saga adımı ilerledi.
 

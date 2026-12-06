@@ -1,0 +1,262 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "description": "Accounts validated (VALIDATING → FRAUD_CHECK).",
+  "properties": {
+    "causation_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Causation Id"
+    },
+    "correlation_id": {
+      "title": "Correlation Id",
+      "type": "string"
+    },
+    "event_id": {
+      "format": "uuid",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "event_type": {
+      "enum": [
+        "payment.validated"
+      ],
+      "title": "Event Type",
+      "type": "string"
+    },
+    "key": {
+      "title": "Key",
+      "type": "string"
+    },
+    "occurred_at": {
+      "format": "date-time",
+      "title": "Occurred At",
+      "type": "string"
+    },
+    "payload": {
+      "additionalProperties": false,
+      "description": "Payload of ``payment.status_changed`` and the specific lifecycle topics.",
+      "properties": {
+        "amount": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Amount"
+        },
+        "changed_at": {
+          "format": "date-time",
+          "title": "Changed At",
+          "type": "string"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created At"
+        },
+        "currency": {
+          "title": "Currency",
+          "type": "string"
+        },
+        "destination_account_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Destination Account Id"
+        },
+        "destination_amount": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Destination Amount"
+        },
+        "destination_currency": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Destination Currency"
+        },
+        "from_status": {
+          "anyOf": [
+            {
+              "enum": [
+                "CREATED",
+                "VALIDATING",
+                "FRAUD_CHECK",
+                "FUNDS_RESERVED",
+                "PROCESSING",
+                "COMPLETED",
+                "FAILED",
+                "REVERSING",
+                "REVERSED",
+                "CANCELLED"
+              ],
+              "title": "PaymentStatus",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "initiator_id": {
+          "format": "uuid",
+          "title": "Initiator Id",
+          "type": "string"
+        },
+        "ledger_reference": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ledger Reference"
+        },
+        "payment_id": {
+          "format": "uuid",
+          "title": "Payment Id",
+          "type": "string"
+        },
+        "payment_type": {
+          "enum": [
+            "TRANSFER",
+            "WALLET_TRANSFER",
+            "DEPOSIT",
+            "WITHDRAWAL",
+            "REFUND"
+          ],
+          "title": "PaymentType",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "reason_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason Code"
+        },
+        "source_account_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Account Id"
+        },
+        "to_status": {
+          "enum": [
+            "CREATED",
+            "VALIDATING",
+            "FRAUD_CHECK",
+            "FUNDS_RESERVED",
+            "PROCESSING",
+            "COMPLETED",
+            "FAILED",
+            "REVERSING",
+            "REVERSED",
+            "CANCELLED"
+          ],
+          "title": "PaymentStatus",
+          "type": "string"
+        }
+      },
+      "required": [
+        "payment_id",
+        "payment_type",
+        "to_status",
+        "initiator_id",
+        "amount",
+        "currency",
+        "changed_at"
+      ],
+      "title": "PaymentLifecycleEvent",
+      "type": "object"
+    },
+    "producer": {
+      "title": "Producer",
+      "type": "string"
+    },
+    "schema_version": {
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "event_type",
+    "correlation_id",
+    "producer",
+    "key",
+    "payload"
+  ],
+  "title": "payment.validated",
+  "type": "object"
+}

@@ -18,12 +18,12 @@ from finflow_common.chaos import Chaos
 from finflow_common.events.catalog import topic_for
 from finflow_common.events.envelope import EventEnvelope
 from finflow_common.logging import get_logger
-from finflow_common.messaging.producer import OutgoingMessage, Producer
+from finflow_common.messaging.errors import TransactionAborted, has_culprit
+from finflow_common.messaging.producer import Producer, envelope_message
 from finflow_common.metrics import KAFKA_DUPLICATES, OUTBOX_PENDING, OUTBOX_PUBLISH_FAILURES
 from finflow_common.outbox.django_app.models import OutboxMessage, ProcessedEvent
 from finflow_common.outbox.locking import relay_lock_key
 from finflow_common.resilience import backoff_delay
-from finflow_common.tracing import inject_headers
 
 log = get_logger(__name__)
 
@@ -117,12 +117,10 @@ class DjangoOutboxRelay:
                 return 0
             if self.chaos is not None:
                 self.chaos.delay("outbox_delay_ms")
-            messages = []
-            for r in rows:
-                env = EventEnvelope.model_validate(r.payload)
-                messages.append(
-                    OutgoingMessage(r.topic, r.message_key, env.to_bytes(), inject_headers(env.kafka_headers()), r.id)
-                )
+            # Validate once per row; headers carry metadata, trace context and the schema-registry id.
+            # Satır başına tek doğrulama; başlıklar meta veri, iz bağlamı ve şema kaydı kimliğini taşır.
+            messages = [envelope_message(r.topic, EventEnvelope.model_validate(r.payload), r.id, r.message_key)
+                        for r in rows]
             if self.chaos is not None and self.chaos.active("fail_publish"):
                 results: list[Exception | None] = [ConnectionError("chaos: broker unreachable") for _ in rows]
             else:
@@ -131,9 +129,12 @@ class DjangoOutboxRelay:
                     self.producer.publish_batch(messages)
             now = timezone.now()
             published_ids: list[int] = []
+            culprit = has_culprit(results)
             for row, result in zip(rows, results, strict=True):
                 if result is None:
                     published_ids.append(row.id)
+                elif culprit and isinstance(result, TransactionAborted):
+                    continue  # collateral of an aborted transaction: retried next round, no attempt counted
                 else:
                     row.attempts += 1
                     row.last_error = str(result)[:1000]

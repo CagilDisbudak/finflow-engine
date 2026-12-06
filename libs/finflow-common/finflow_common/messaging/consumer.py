@@ -5,6 +5,13 @@ Retry topic, üstel geri çekilme ve DLQ destekli Kafka tüketici çalışma zam
 Delivery is at-least-once: offsets are committed only after the handler (and its DB transaction)
 finished. Handlers must be idempotent – use the inbox helpers (``processed_events``).
 Teslimat en az bir kezdir; ofset yalnızca işleyici ve veritabanı işlemi bittikten sonra işlenir.
+
+Read-process-write: with a transactional producer, moving a failed message to the retry/DLQ topic and committing
+its offset happen in ONE Kafka transaction, so a crash can neither lose the message nor forward it twice.
+Consumers read with ``isolation.level=read_committed`` and never see messages of aborted transactions.
+Read-process-write: transaction'lı üreticiyle başarısız mesajın retry/DLQ topic'ine taşınması ve ofsetinin commit
+edilmesi TEK Kafka transaction'ıdır; çökme mesajı ne kaybettirir ne de iki kez iletir. Tüketiciler
+``read_committed`` okur ve iptal edilmiş transaction'ların mesajlarını hiç görmez.
 """
 
 from __future__ import annotations
@@ -47,6 +54,9 @@ class MessageContext:
     offset: int | None = None
     attempt: int = 0
     headers: Headers = field(default_factory=list)
+    # Set by the runner: forwards a retry/DLQ message together with this message's offset (one transaction).
+    # Runner tarafından atanır: retry/DLQ mesajını bu mesajın ofsetiyle birlikte (tek transaction) iletir.
+    forward: Callable[[OutgoingMessage], None] | None = field(default=None, repr=False)
 
 
 Handler = Callable[[EventEnvelope, MessageContext], None]
@@ -64,6 +74,15 @@ def _header(headers: Headers | None, name: str) -> str | None:
         if k == name and v is not None:
             return v.decode() if isinstance(v, bytes) else str(v)
     return None
+
+
+def _is_partition_eof(msg: Any) -> bool:
+    try:
+        from confluent_kafka import KafkaError
+
+        return msg.error() is not None and msg.error().code() == KafkaError._PARTITION_EOF
+    except ImportError:  # pragma: no cover - confluent-kafka is optional for unit tests
+        return False
 
 
 def retry_backoff_seconds(attempt: int, base: float = 1.0, cap: float = 60.0) -> float:
@@ -102,12 +121,13 @@ class MessageProcessor:
         headers: Headers | None = None,
         partition: int | None = None,
         offset: int | None = None,
+        forward: Callable[[OutgoingMessage], None] | None = None,
     ) -> Outcome:
         headers = list(headers or [])
         is_retry = topic == self.retry_topic
         original_topic = _header(headers, "x-original-topic") if is_retry else topic
         attempt = int(_header(headers, "x-attempt") or 0) if is_retry else 0
-        ctx = MessageContext(topic, original_topic or topic, partition, offset, attempt, headers)
+        ctx = MessageContext(topic, original_topic or topic, partition, offset, attempt, headers, forward)
 
         try:
             envelope = EventEnvelope.from_bytes(value)
@@ -176,7 +196,7 @@ class MessageProcessor:
             ("x-not-before", f"{not_before:.3f}".encode()),
             ("x-error", str(exc)[:500].encode()),
         ]
-        self._publish(OutgoingMessage(self.retry_topic, key or "", value, retry_headers))
+        self._publish(OutgoingMessage(self.retry_topic, key or "", value, retry_headers), ctx)
         return Outcome.RETRIED
 
     def _dead_letter(self, ctx: MessageContext, key: str | None, value: bytes, headers: Headers, reason: str) -> None:
@@ -187,9 +207,12 @@ class MessageProcessor:
             ("x-failed-at", datetime.now(UTC).isoformat().encode()),
             ("x-consumer-group", self.group_id.encode()),
         ]
-        self._publish(OutgoingMessage(self.dlq_topic, key or "", value, dlq_headers))
+        self._publish(OutgoingMessage(self.dlq_topic, key or "", value, dlq_headers), ctx)
 
-    def _publish(self, message: OutgoingMessage) -> None:
+    def _publish(self, message: OutgoingMessage, ctx: MessageContext) -> None:
+        if ctx.forward is not None:
+            ctx.forward(message)  # raises on failure → the offset is not committed / hata → ofset commit edilmez
+            return
         [result] = self.producer.publish_batch([message])
         if result is not None:
             # Do not commit the offset: the original message will be re-consumed.
@@ -224,6 +247,9 @@ class KafkaConsumerRunner:
             # offset be stored and flushed by the final commit. / Geri alınan mesajın ofseti asla saklanmaz.
             "enable.auto.offset.store": False,
             "auto.offset.reset": "earliest",
+            # Never read messages of open or aborted producer transactions (outbox batches, retry/DLQ moves).
+            # Açık veya iptal edilmiş üretici transaction'larının mesajları asla okunmaz.
+            "isolation.level": "read_committed",
             # "range" splits *every topic* evenly across the replicas of a group (6 partitions / 3 workers = 2 each).
             # cooperative-sticky only balances the total count, which left a hot topic entirely on one replica.
             # "range" her topic'i grup kopyalarına eşit böler; cooperative-sticky yalnızca toplam sayıyı dengeler.
@@ -231,6 +257,11 @@ class KafkaConsumerRunner:
             "session.timeout.ms": 30000,
             "max.poll.interval.ms": 300000,
             "topic.metadata.refresh.interval.ms": 15000,
+            # Transactions leave a commit marker after every batch; it takes an offset but is never delivered. At
+            # the end of a partition we commit the end offset, so the group's lag returns to 0 (see _at_end).
+            # Her transaction bir commit işaretçisi bırakır; ofset harcar ama teslim edilmez. Bölüm sonunda bitiş
+            # ofseti commit edilir, böylece grup gecikmesi 0'a döner.
+            "enable.partition.eof": True,
         }
         config.update(extra_config or {})
         self._consumer = Consumer(config)
@@ -247,6 +278,16 @@ class KafkaConsumerRunner:
         self.batch_transaction = batch_transaction
         self._paused: dict[tuple[str, int], float] = {}
         self._done: dict[tuple[str, int], int] = {}  # next offset to commit per partition (after DB commit)
+        # Partitions rewound after a failure: their EOF events are ignored until a message is processed again, so a
+        # stale end-of-partition can never commit past the message that failed.
+        # Hatadan sonra geri sarılan partition'lar: yeniden işlenene kadar EOF olayları yok sayılır.
+        self._rewound: set[tuple[str, int]] = set()
+        # Single-message mode + transactional producer → retry/DLQ moves commit their offset atomically. Not in batch
+        # mode: a batch's offsets may only be committed after its DB transaction.
+        # Tekli mod + transaction'lı üretici → retry/DLQ taşıması ofsetini atomik commit eder (toplu modda değil).
+        self.atomic_forward = bool(getattr(processor.producer, "transactional", False)) and not (
+            self.batch_size > 1 and batch_transaction is not None
+        )
         self.stop_event = threading.Event()
 
     def install_signal_handlers(self) -> None:
@@ -269,7 +310,8 @@ class KafkaConsumerRunner:
                 if msg is None:
                     continue
                 if msg.error():
-                    log.warning("consumer_error", error=str(msg.error()))
+                    if not self._at_end(msg, TopicPartition):
+                        log.warning("consumer_error", error=str(msg.error()))
                     continue
                 headers = msg.headers() or []
                 if msg.topic() == self.processor.retry_topic:
@@ -282,16 +324,22 @@ class KafkaConsumerRunner:
                         continue
                 try:
                     key = msg.key().decode() if msg.key() else None
-                    self.processor.process(msg.topic(), key, msg.value(), headers, msg.partition(), msg.offset())
+                    forwarded: list[bool] = []
+                    forward = self._forward_with_offset(msg, TopicPartition, forwarded) if self.atomic_forward else None
+                    self.processor.process(msg.topic(), key, msg.value(), headers, msg.partition(), msg.offset(),
+                                           forward=forward)
                     # Async commit after the handler's DB commit: still at-least-once (a lost commit only means a
                     # redelivery that the idempotent handler skips) but no broker round trip per message.
                     # DB commit sonrası asenkron ofset: yine en az bir kez; mesaj başına broker gidiş-dönüşü yok.
-                    self._consumer.commit(message=msg, asynchronous=True)
+                    if not forwarded:  # a retry/DLQ move already committed the offset in its transaction
+                        self._consumer.commit(message=msg, asynchronous=True)
                     self._done[(msg.topic(), msg.partition())] = msg.offset() + 1
+                    self._rewound.discard((msg.topic(), msg.partition()))
                 except (KafkaException, Exception) as exc:
                     # Retry/DLQ publish failed: rewind so the message is re-processed later.
                     log.error("consumer_processing_error", error=str(exc), topic=msg.topic())
                     tp = TopicPartition(msg.topic(), msg.partition(), msg.offset())
+                    self._rewound.add((msg.topic(), msg.partition()))
                     self._consumer.seek(tp)
                     time.sleep(1.0)
         finally:
@@ -302,10 +350,50 @@ class KafkaConsumerRunner:
             finally:
                 self.processor.producer.close()
 
+    def _forward_with_offset(
+        self, msg: Any, topic_partition_cls: Any, forwarded: list[bool]
+    ) -> Callable[[OutgoingMessage], None]:
+        """Forward to retry/DLQ and commit ``msg``'s offset in one transaction (read-process-write).
+
+        Retry/DLQ'ya iletme ve ``msg`` ofsetinin commit'i tek transaction'da (read-process-write)."""
+
+        def forward(out: OutgoingMessage) -> None:
+            # Earlier async commits must land first, or one could move the group offset back behind this one.
+            # Önceki asenkron commit'ler önce yerleşmeli; yoksa grup ofsetini bunun gerisine çekebilirler.
+            self._commit_done_sync()
+            [result] = self.processor.producer.publish_transaction(  # type: ignore[attr-defined]
+                [out],
+                offsets=[topic_partition_cls(msg.topic(), msg.partition(), msg.offset() + 1)],
+                group_metadata=self._consumer.consumer_group_metadata(),
+            )
+            if result is not None:
+                raise result
+            forwarded.append(True)
+
+        return forward
+
+    def _at_end(self, msg: Any, topic_partition_cls: Any) -> bool:
+        """Handle a partition-EOF event: every message before ``msg.offset()`` was delivered and processed, so the
+        end offset (past trailing transaction markers) can be committed. Returns False for other errors.
+
+        Bölüm sonu olayı: ``msg.offset()`` öncesindeki her mesaj teslim edilip işlendi; bitiş ofseti (sondaki
+        transaction işaretçilerinin ötesi) commit edilebilir. Başka hatalar için False döner."""
+        if not _is_partition_eof(msg):
+            return False
+        tp_key = (msg.topic(), msg.partition())
+        end = msg.offset()
+        if (tp_key in self._paused or tp_key in self._rewound or end is None or end < 0
+                or end <= self._done.get(tp_key, -1)):
+            return True
+        self._consumer.commit(offsets=[topic_partition_cls(tp_key[0], tp_key[1], end)], asynchronous=True)
+        self._done[tp_key] = end
+        return True
+
     def _forget_revoked(self, _consumer: Any, partitions: list[Any]) -> None:
         """Never commit offsets of partitions another replica now owns. / Başka kopyaya geçen partition unutulur."""
         for tp in partitions:
             self._done.pop((tp.topic, tp.partition), None)
+            self._rewound.discard((tp.topic, tp.partition))
 
     def _commit_done_sync(self) -> None:
         """Synchronously commit the last processed offsets on shutdown (async commits may still be in flight).
@@ -332,9 +420,13 @@ class KafkaConsumerRunner:
                     continue
                 batch = []
                 held: set[tuple[str, int]] = set()  # partitions rewound because a retry is not due yet
+                ends = []  # partition-EOF events: committed after the batch (only if it succeeds)
                 for msg in msgs:
                     if msg.error():
-                        log.warning("consumer_error", error=str(msg.error()))
+                        if _is_partition_eof(msg):
+                            ends.append(msg)
+                        else:
+                            log.warning("consumer_error", error=str(msg.error()))
                         continue
                     tp_key = (msg.topic(), msg.partition())
                     if tp_key in held:
@@ -350,6 +442,9 @@ class KafkaConsumerRunner:
                             continue
                     batch.append(msg)
                 if not batch:
+                    for end in ends:
+                        if (end.topic(), end.partition()) not in held:
+                            self._at_end(end, topic_partition_cls)
                     continue
                 try:
                     with self.batch_transaction():
@@ -366,6 +461,10 @@ class KafkaConsumerRunner:
                         offsets=[topic_partition_cls(t, p, o) for (t, p), o in last.items()], asynchronous=True
                     )
                     self._done.update(last)
+                    self._rewound.difference_update(last)
+                    for end in ends:
+                        if (end.topic(), end.partition()) not in held:
+                            self._at_end(end, topic_partition_cls)
                 except (kafka_exception, Exception) as exc:
                     # The whole batch is rolled back: rewind every partition to its first message of the batch.
                     # Tüm parti geri alındı: her partition partinin ilk mesajına geri sarılır.
@@ -373,6 +472,7 @@ class KafkaConsumerRunner:
                     first: dict[tuple[str, int], int] = {}
                     for msg in batch:
                         first.setdefault((msg.topic(), msg.partition()), msg.offset())
+                    self._rewound.update(first)
                     for (t, p), o in first.items():
                         self._consumer.seek(topic_partition_cls(t, p, o))
                     time.sleep(1.0)

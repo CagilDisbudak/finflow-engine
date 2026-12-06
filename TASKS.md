@@ -71,9 +71,14 @@ Açıklama: `[x]` tamamlandı ve test edildi · `[~]` uygulandı, kısmen doğru
       hung account API, payment DB connection resets – 14 checks, nightly CI job `network-chaos` / gerçek ağ hatalarıyla kaos
 
 
+- [x] Kafka transactions: atomic relay batches (poison row isolated, collateral retried at once), retry/DLQ moves
+      committed with their offset (read-process-write), `read_committed` consumers; schema registry (Karapace,
+      JSON Schema, `BACKWARD_TRANSITIVE` + enum rule), `contracts/schemas` snapshots, `schema-init` deploy gate,
+      CI job `schema-compat` (ADR-0009) / Kafka transaction'ları ve şema kaydı
+
 ## Phase 10 – Documentation & GitHub / Dokümantasyon ve GitHub
 - [x] README (EN) + README.tr.md, diagrams, demo walkthrough, screenshots
-- [x] ADRs 0001–0008 (EN + TR)
+- [x] ADRs 0001–0009 (EN + TR)
 - [x] CONTRIBUTING, SECURITY, LICENSE (MIT), roadmap
 - [x] GitHub Actions CI, Makefile, `.env.example`, Kubernetes manifests (Kustomize, generated)
 
@@ -98,3 +103,7 @@ Açıklama: `[x]` tamamlandı ve test edildi · `[~]` uygulandı, kısmen doğru
 | 2026-12-06 | FX ledger model: one entry, balanced per currency; legs booked against SYSTEM:FX:<CUR> at the mid rate, spread to SYSTEM:FX_REVENUE:<CUR>; revaluation books Δ(USD value of positions) to SYSTEM:FX_REVAL:USD ↔ SYSTEM:FX_PNL:USD. The INV-1 trigger now checks each line against its account's currency. |
 | 2026-12-06 | New event fields are optional (schema_version unchanged); single-currency ledger lines keep the old wire format (no `currency` key). |
 | 2026-12-06 | Network chaos runs nightly (and on demand), not on every push: it rebuilds the whole stack behind Toxiproxy (~15 min). A hung dependency is a 30 s latency toxic (the 2.12 `timeout` toxic with 0 closes immediately). |
+| 2026-12-06 | Kafka transactions for every worker producer; `transactional.id = <client id>-<hostname>` (stable across restarts → fences the predecessor; unique per replica → no fencing ping-pong between relays that alternate on the advisory lock). |
+| 2026-12-06 | Schema registry = Karapace (Confluent API, ~220 MB, Python) with JSON Schema instead of Avro/Protobuf: the wire stays JSON, pydantic stays the source of truth. Registered payloads are closed content models; forward compatibility comes from tolerant readers. Karapace 6.2 misses removed enum values → own rule. |
+| 2026-12-06 | Consumers commit the end offset at partition EOF: with transactions every batch leaves a commit marker, and committing `offset+1` left a phantom lag of 1 per partition (measured: 6 per topic). Never for paused or rewound partitions. |
+| 2026-12-06 | Karapace runs under a watchdog (compose) / liveness probe (k8s): after a broker stall during a heavy rebuild it stayed unready ("Topic does not yet exist", max.poll exceeded) and blocked `docker compose up`. |

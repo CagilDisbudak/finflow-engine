@@ -89,6 +89,10 @@ spec:
             - { name: KAFKA_CONTROLLER_LISTENER_NAMES, value: "CONTROLLER" }
             - { name: KAFKA_INTER_BROKER_LISTENER_NAME, value: "PLAINTEXT" }
             - { name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR, value: "1" }
+            # Single broker: the transaction state log must fit on it (default RF 3 would refuse transactions).
+            # Tek broker: transaction durum logu ona sığmalı (varsayılan RF 3 transaction'ları reddeder).
+            - { name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR, value: "1" }
+            - { name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR, value: "1" }
             - { name: KAFKA_AUTO_CREATE_TOPICS_ENABLE, value: "false" }
           ports: [{ containerPort: 9092 }]
           volumeMounts: [{ name: data, mountPath: /var/lib/kafka/data }]
@@ -117,3 +121,66 @@ spec:
         - name: topics
           image: ghcr.io/finflow/ledger:latest
           command: ["python", "-m", "finflow_common.messaging.topics", "--bootstrap", "kafka:9092", "--replication", "1"]
+---
+# Schema registry (Karapace, Confluent API; schemas live in the `_schemas` topic). / Şema kaydı.
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: schema-registry, namespace: finflow }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app.kubernetes.io/name: schema-registry } }
+  template:
+    metadata: { labels: { app.kubernetes.io/name: schema-registry, app.kubernetes.io/part-of: finflow } }
+    spec:
+      containers:
+        - name: karapace
+          image: ghcr.io/aiven-open/karapace:6.2.4
+          command: ["python3", "-m", "karapace"]
+          env:
+            - { name: KARAPACE_KARAPACE_REGISTRY, value: "true" }
+            - { name: KARAPACE_HOST, value: "0.0.0.0" }
+            - { name: KARAPACE_PORT, value: "8081" }
+            - { name: KARAPACE_ADVERTISED_HOSTNAME, value: schema-registry }
+            - { name: KARAPACE_BOOTSTRAP_URI, value: "kafka:9092" }
+            - { name: KARAPACE_CLIENT_ID, value: schema-registry }
+            - { name: KARAPACE_GROUP_ID, value: schema-registry }
+            - { name: KARAPACE_MASTER_ELIGIBILITY, value: "true" }
+            - { name: KARAPACE_TOPIC_NAME, value: _schemas }
+            - { name: KARAPACE_REPLICATION_FACTOR, value: "1" }
+            - { name: KARAPACE_COMPATIBILITY, value: BACKWARD_TRANSITIVE }
+            - { name: KARAPACE_LOG_LEVEL, value: WARNING }
+          ports: [{ containerPort: 8081 }]
+          readinessProbe: &registry-ready
+            exec:
+              command: ["python3", "-c", "import json,sys,urllib.request as u; s=json.load(u.urlopen('http://localhost:8081/_health', timeout=3))['status']; sys.exit(0 if s.get('schema_registry_ready') and s.get('schema_registry_primary_url') else 1)"]
+            periodSeconds: 10
+            failureThreshold: 30
+          # Karapace may not recover after a broker stall: restart it when it stays unready.
+          # Karapace broker takılmasından sonra toparlanmayabilir: uzun süre hazır değilse yeniden başlatılır.
+          livenessProbe:
+            <<: *registry-ready
+            initialDelaySeconds: 120
+            failureThreshold: 9
+          resources: { requests: { cpu: 50m, memory: 192Mi }, limits: { memory: 384Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: schema-registry, namespace: finflow }
+spec:
+  selector: { app.kubernetes.io/name: schema-registry }
+  ports: [{ port: 8081 }]
+---
+# Registers the event schemas of the deployed image; fails on an incompatible change (deploy gate).
+# Dağıtılan imajın olay şemalarını kaydeder; uyumsuz değişiklikte başarısız olur (dağıtım kapısı).
+apiVersion: batch/v1
+kind: Job
+metadata: { name: schema-init, namespace: finflow }
+spec:
+  backoffLimit: 10
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: register
+          image: ghcr.io/finflow/ledger:latest
+          command: ["python", "-m", "finflow_common.events.registry", "register", "--url", "http://schema-registry:8081"]

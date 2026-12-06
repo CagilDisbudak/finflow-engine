@@ -3,7 +3,7 @@ SHELL := /bin/bash
 PY := .venv/bin/python
 SERVICES := identity account payment orchestrator ledger fraud notification reporting gateway
 
-.PHONY: chaos-up chaos-network up-scaled pipeline-bench load-prepare help up down logs ps seed venv test test-% lint fmt frontend-test k8s topics e2e load-100 load-500 load-1000 clean chaos-kafka-stop chaos-kafka-start
+.PHONY: schemas schemas-check chaos-up chaos-network up-scaled pipeline-bench load-prepare help up down logs ps seed venv test test-% lint fmt frontend-test k8s topics e2e load-100 load-500 load-1000 clean chaos-kafka-stop chaos-kafka-start
 
 help: ## Show targets / Hedefleri göster
 	@grep -E '^[a-zA-Z0-9_%-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -50,6 +50,12 @@ frontend-test: ## Frontend lint + tests + build
 
 k8s: ## Regenerate Kubernetes manifests / Kubernetes manifestlerini üret
 	python3 scripts/generate_k8s.py
+
+schemas: ## Regenerate the event JSON Schema snapshots / Olay şeması anlık görüntülerini üret
+	$(PY) -m finflow_common.events.registry export
+
+schemas-check: ## Snapshots up to date + compatible with HEAD in the running registry / Şemalar güncel ve uyumlu mu
+	PY=$(PY) scripts/schema_compat.sh HEAD http://localhost:18081
 
 topics: ## Create Kafka topics against the running stack
 	$(PY) -m finflow_common.messaging.topics --bootstrap localhost:19094

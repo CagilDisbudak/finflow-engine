@@ -1,0 +1,123 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "description": "Post a compensating reversal entry.",
+  "properties": {
+    "causation_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Causation Id"
+    },
+    "correlation_id": {
+      "title": "Correlation Id",
+      "type": "string"
+    },
+    "event_id": {
+      "format": "uuid",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "event_type": {
+      "enum": [
+        "ledger.post_reversal"
+      ],
+      "title": "Event Type",
+      "type": "string"
+    },
+    "key": {
+      "title": "Key",
+      "type": "string"
+    },
+    "occurred_at": {
+      "format": "date-time",
+      "title": "Occurred At",
+      "type": "string"
+    },
+    "payload": {
+      "additionalProperties": false,
+      "properties": {
+        "original_reference": {
+          "title": "Original Reference",
+          "type": "string"
+        },
+        "payment_id": {
+          "format": "uuid",
+          "title": "Payment Id",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "reference": {
+          "title": "Reference",
+          "type": "string"
+        },
+        "saga_id": {
+          "format": "uuid",
+          "title": "Saga Id",
+          "type": "string"
+        },
+        "step": {
+          "enum": [
+            "VALIDATE_ACCOUNTS",
+            "FRAUD_CHECK",
+            "AWAITING_REVIEW",
+            "RESERVE_FUNDS",
+            "POST_LEDGER",
+            "CAPTURE_FUNDS",
+            "CREDIT_FUNDS",
+            "COMPLETE",
+            "RELEASE_FUNDS",
+            "POST_REVERSAL",
+            "FAIL"
+          ],
+          "title": "SagaStep",
+          "type": "string"
+        }
+      },
+      "required": [
+        "saga_id",
+        "payment_id",
+        "step",
+        "reference",
+        "original_reference"
+      ],
+      "title": "PostLedgerReversalCommand",
+      "type": "object"
+    },
+    "producer": {
+      "title": "Producer",
+      "type": "string"
+    },
+    "schema_version": {
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "event_type",
+    "correlation_id",
+    "producer",
+    "key",
+    "payload"
+  ],
+  "title": "ledger.post_reversal",
+  "type": "object"
+}

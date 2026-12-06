@@ -31,6 +31,29 @@ def render() -> str:
         "| `key` | string | Partition key | Bölümleme anahtarı |",
         "| `payload` | object | Type-specific body | Tipe özel içerik |",
         "",
+        "## Headers / Başlıklar",
+        "",
+        "| Header | Description | Açıklama |",
+        "|---|---|---|",
+        "| `event_type`, `schema_version`, `correlation_id`, `event_id` | Envelope metadata (routing without parsing) "
+        "| Zarf meta verisi (ayrıştırmadan yönlendirme) |",
+        "| `traceparent` | W3C trace context | W3C iz bağlamı |",
+        "| `schema_subject`, `schema_id` | Registry subject and id of the message's JSON Schema "
+        "| Mesajın JSON Schema'sının kayıt subject'i ve kimliği |",
+        "| `x-original-topic`, `x-attempt`, `x-error`, … | Retry/DLQ bookkeeping | Retry/DLQ bilgileri |",
+        "",
+        "## Delivery and contracts / Teslimat ve sözleşmeler",
+        "",
+        "* Outbox relays publish each batch in **one Kafka transaction**; consumers read `read_committed`, so a batch "
+        "is visible completely or not at all. Moving a failed message to its retry/DLQ topic and committing its "
+        "offset is one transaction too (read-process-write). See ADR-0009.",
+        "* Every event type is registered in the **schema registry** (Karapace, Confluent API, "
+        "`http://localhost:18081`) as subject `finflow.<event_type>.v<schema_version>` with "
+        "`BACKWARD_TRANSITIVE` compatibility; snapshots live in `contracts/schemas/` (`make schemas`).",
+        "* Relay partileri **tek Kafka transaction'ında** yayımlanır; tüketiciler `read_committed` okur. Başarısız "
+        "mesajın retry/DLQ'ya taşınması ve ofsetinin commit'i de tek transaction'dır. Her olay tipi şema kaydında "
+        "`finflow.<olay>.v<sürüm>` subject'iyle `BACKWARD_TRANSITIVE` uyumlulukla kayıtlıdır.",
+        "",
         "## Topics / Topic'ler",
         "",
         "| Topic | Partitions | Key | Description | Açıklama |",
@@ -47,7 +70,8 @@ def render() -> str:
         out += [
             f"### `{spec.event_type}` (v{spec.version}, {spec.kind})",
             "",
-            f"* Topic: `{spec.topic}` · Producer: `{spec.producer}`",
+            f"* Topic: `{spec.topic}` · Producer: `{spec.producer}` · "
+            f"Registry subject: `finflow.{spec.event_type}.v{spec.version}`",
             f"* EN: {spec.description}",
             f"* TR: {spec.description_tr}",
             "",

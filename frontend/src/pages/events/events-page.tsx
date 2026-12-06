@@ -89,6 +89,15 @@ function EventSheet({ eventId, onClose, onCorrelation }: { eventId: string | nul
                   <dt className="text-xs text-muted-foreground">{t('events.occurredAt')}</dt>
                   <dd className="text-xs tabular">{formatDateTime(query.data.occurred_at, i18n.language, true)}</dd>
                 </div>
+                {query.data.headers?.schema_subject ? (
+                  <div className="col-span-2">
+                    <dt className="text-xs text-muted-foreground">{t('events.schema')}</dt>
+                    <dd className="font-mono text-xs">
+                      {String(query.data.headers.schema_subject)}
+                      {query.data.headers.schema_id ? ` · id ${String(query.data.headers.schema_id)}` : ''}
+                    </dd>
+                  </div>
+                ) : null}
                 <div className="col-span-2">
                   <dt className="text-xs text-muted-foreground">{t('events.correlationId')}</dt>
                   <dd className="flex items-center gap-1">
