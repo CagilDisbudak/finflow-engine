@@ -1,0 +1,254 @@
+# Vault override: secrets come from HashiCorp Vault at start, not from compose (ADR-0013).
+# Vault katmanı: gizli bilgiler compose'dan değil, açılışta Vault'tan gelir (ADR-0013).
+#
+#   make vault-up       docker compose -f docker-compose.yml -f docker-compose.vault.yml up -d
+#   make vault-check    secrets only in Vault, per-service isolation, e2e
+#   make vault-rotate   new DB passwords + internal token, services recreated
+#
+# Vault runs in dev mode here (in memory, known root token): demo only. Production: Vault HA (Raft) with auto-unseal
+# and Kubernetes auth, or External Secrets in the Helm chart. / Burada dev modu: yalnızca demo.
+name: finflow
+
+x-vault-client: &vault-client
+  VAULT_ADDR: http://vault:8200
+  # Blanked: the entrypoint exports the values read from Vault. / Boş: giriş betiği Vault değerlerini aktarır.
+  INTERNAL_API_TOKEN: ""
+
+services:
+  vault:
+    image: hashicorp/vault:1.18
+    command: ["server", "-dev", "-dev-listen-address=0.0.0.0:8200"]
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: ${VAULT_ROOT_TOKEN:-finflow-dev-root}
+    cap_add: [IPC_LOCK]
+    ports: ["127.0.0.1:${VAULT_HOST_PORT:-18200}:8200"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8200/v1/sys/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    networks: [finflow]
+
+  # Seeds the secrets (only missing ones), one read-only policy and token per service. / Tohumlama.
+  vault-init:
+    image: finflow/ledger:local
+    entrypoint: ["python", "-m", "finflow_common.vault", "bootstrap", "--tokens-dir", "/vault-tokens"]
+    user: "0"
+    environment:
+      VAULT_ADDR: http://vault:8200
+      VAULT_TOKEN: ${VAULT_ROOT_TOKEN:-finflow-dev-root}
+      POSTGRES_USER: ${POSTGRES_USER:-finflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-finflow}
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-local-internal-token-change-me}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-identity-local-pw}
+      ACCOUNT_DB_PASSWORD: ${ACCOUNT_DB_PASSWORD:-account-local-pw}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-payment-local-pw}
+      ORCHESTRATOR_DB_PASSWORD: ${ORCHESTRATOR_DB_PASSWORD:-orchestrator-local-pw}
+      LEDGER_DB_PASSWORD: ${LEDGER_DB_PASSWORD:-ledger-local-pw}
+      FRAUD_DB_PASSWORD: ${FRAUD_DB_PASSWORD:-fraud-local-pw}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-notification-local-pw}
+      REPORTING_DB_PASSWORD: ${REPORTING_DB_PASSWORD:-reporting-local-pw}
+      IDENTITY_SECRET_KEY: ${IDENTITY_SECRET_KEY:-local-identity-secret-change-me}
+      ACCOUNT_SECRET_KEY: ${ACCOUNT_SECRET_KEY:-local-account-secret-change-me}
+      REPORTING_SECRET_KEY: ${REPORTING_SECRET_KEY:-local-reporting-secret-change-me}
+    volumes: [vault-tokens:/vault-tokens]
+    depends_on:
+      vault: { condition: service_healthy }
+    restart: "no"
+    networks: [finflow]
+
+  identity:
+    environment:
+      <<: *vault-client
+      VAULT_TOKEN_FILE: /vault-tokens/identity.token
+      VAULT_SECRET_PATH: finflow/identity
+      DATABASE_URL: ""
+      DJANGO_SECRET_KEY: ""
+    volumes: [vault-tokens:/vault-tokens:ro]
+    depends_on:
+      vault-init: { condition: service_completed_successfully }
+  identity-worker:
+    environment:
+      <<: *vault-client
+      VAULT_TOKEN_FILE: /vault-tokens/identity.token
+      VAULT_SECRET_PATH: finflow/identity
+      DATABASE_URL: ""
+      DJANGO_SECRET_KEY: ""
+    volumes: [vault-tokens:/vault-tokens:ro]
+    depends_on:
+      vault-init: { condition: service_completed_successfully }
+  account:
+    environment:
+      <<: *vault-client
+      VAULT_TOKEN_FILE: /vault-tokens/account.token
+      VAULT_SECRET_PATH: finflow/account
+      DATABASE_URL: ""
+      DJANGO_SECRET_KEY: ""
+    volumes: [vault-tokens:/vault-tokens:ro]
+    depends_on:
+      vault-init: { condition: service_completed_successfully }
+  account-worker:
+    environment:
+      <<: *vault-client
+      VAULT_TOKEN_FILE: /vault-tokens/account.token
+      VAULT_SECRET_PATH: finflow/account
+      DATABASE_URL: ""
+      DJANGO_SECRET_KEY: ""
+    volumes: [vault-tokens:/vault-tokens:ro]
+    depends_on:
+      vault-init: { condition: service_completed_successfully }
+  payment:
+    environment:
+      <<: *vault-client
+      VAULT_TOKEN_FILE: /vault-tokens/payment.token
+      VAULT_SECRET_PATH: finflow/payment
+      DATABASE_URL: ""
+    volumes: [vault-tokens:/vault-tokens:ro]
+    depends_on:
+      vault-init: { condition: service_completed_successfully }
+  payment-worker:
+    environment:
+      <<: *vault-client
+      VAULT_TOKEN_FILE: /vault-tokens/payment.token
+      VAULT_SECRET_PATH: finflow/payment
+      DATABASE_URL: ""
+    volumes: [vault-tokens:/vault-tokens:ro]
+    depends_on:
+      vault-init: { condition: service_completed_successfully }
+  payment-celery:
+    environment:
+      <<: *vault-client
+      VAULT_TOKEN_FILE: /vault-tokens/payment.token
+      VAULT_SECRET_PATH: finflow/payment
+      DATABASE_URL: ""
+    volumes: [vault-tokens:/vault-tokens:ro]
+    depends_on:
+      vault-init: { condition: service_completed_successfully }
+  orchestrator:
+    environment:
+      <<: *vault-client
+      VAULT_TOKEN_FILE: /vault-tokens/orchestrator.token
+      VAULT_SECRET_PATH: finflow/orchestrator
+      DATABASE_URL: ""
+    volumes: [vault-tokens:/vault-tokens:ro]
+    depends_on:
+      vault-init: { condition: service_completed_successfully }
+  orchestrator-worker:
+    environment:
+      <<: *vault-client
+      VAULT_TOKEN_FILE: /vault-tokens/orchestrator.token
+      VAULT_SECRET_PATH: finflow/orchestrator
+      DATABASE_URL: ""
+    volumes: [vault-tokens:/vault-tokens:ro]
+    depends_on:
+      vault-init: { condition: service_completed_successfully }
+  ledger:
+    environment:
+      <<: *vault-client
+      VAULT_TOKEN_FILE: /vault-tokens/ledger.token
+      VAULT_SECRET_PATH: finflow/ledger
+      DATABASE_URL: ""
+    volumes: [vault-tokens:/vault-tokens:ro]
+    depends_on:
+      vault-init: { condition: service_completed_successfully }
+  ledger-worker:
+    environment:
+      <<: *vault-client
+      VAULT_TOKEN_FILE: /vault-tokens/ledger.token
+      VAULT_SECRET_PATH: finflow/ledger
+      DATABASE_URL: ""
+    volumes: [vault-tokens:/vault-tokens:ro]
+    depends_on:
+      vault-init: { condition: service_completed_successfully }
+  fraud:
+    environment:
+      <<: *vault-client
+      VAULT_TOKEN_FILE: /vault-tokens/fraud.token
+      VAULT_SECRET_PATH: finflow/fraud
+      DATABASE_URL: ""
+    volumes: [vault-tokens:/vault-tokens:ro]
+    depends_on:
+      vault-init: { condition: service_completed_successfully }
+  fraud-worker:
+    environment:
+      <<: *vault-client
+      VAULT_TOKEN_FILE: /vault-tokens/fraud.token
+      VAULT_SECRET_PATH: finflow/fraud
+      DATABASE_URL: ""
+    volumes: [vault-tokens:/vault-tokens:ro]
+    depends_on:
+      vault-init: { condition: service_completed_successfully }
+  notification:
+    environment:
+      <<: *vault-client
+      VAULT_TOKEN_FILE: /vault-tokens/notification.token
+      VAULT_SECRET_PATH: finflow/notification
+      DATABASE_URL: ""
+    volumes: [vault-tokens:/vault-tokens:ro]
+    depends_on:
+      vault-init: { condition: service_completed_successfully }
+  notification-worker:
+    environment:
+      <<: *vault-client
+      VAULT_TOKEN_FILE: /vault-tokens/notification.token
+      VAULT_SECRET_PATH: finflow/notification
+      DATABASE_URL: ""
+    volumes: [vault-tokens:/vault-tokens:ro]
+    depends_on:
+      vault-init: { condition: service_completed_successfully }
+  reporting:
+    environment:
+      <<: *vault-client
+      VAULT_TOKEN_FILE: /vault-tokens/reporting.token
+      VAULT_SECRET_PATH: finflow/reporting
+      DATABASE_URL: ""
+      DJANGO_SECRET_KEY: ""
+    volumes: [vault-tokens:/vault-tokens:ro]
+    depends_on:
+      vault-init: { condition: service_completed_successfully }
+  reporting-worker:
+    environment:
+      <<: *vault-client
+      VAULT_TOKEN_FILE: /vault-tokens/reporting.token
+      VAULT_SECRET_PATH: finflow/reporting
+      DATABASE_URL: ""
+      DJANGO_SECRET_KEY: ""
+    volumes: [vault-tokens:/vault-tokens:ro]
+    depends_on:
+      vault-init: { condition: service_completed_successfully }
+  reporting-celery:
+    environment:
+      <<: *vault-client
+      VAULT_TOKEN_FILE: /vault-tokens/reporting.token
+      VAULT_SECRET_PATH: finflow/reporting
+      DATABASE_URL: ""
+      DJANGO_SECRET_KEY: ""
+    volumes: [vault-tokens:/vault-tokens:ro]
+    depends_on:
+      vault-init: { condition: service_completed_successfully }
+  gateway:
+    environment:
+      <<: *vault-client
+      VAULT_TOKEN_FILE: /vault-tokens/gateway.token
+      VAULT_SECRET_PATH: finflow/gateway
+    volumes: [vault-tokens:/vault-tokens:ro]
+    depends_on:
+      vault-init: { condition: service_completed_successfully }
+
+  identity-seed:
+    # Through the entrypoint (role "seed"), so the Vault hook runs first. / Giriş betiği üzerinden (Vault kancası).
+    entrypoint: ["/app/entrypoint.sh"]
+    command: ["seed"]
+    environment:
+      <<: *vault-client
+      VAULT_TOKEN_FILE: /vault-tokens/identity.token
+      VAULT_SECRET_PATH: finflow/identity
+      DATABASE_URL: ""
+      DJANGO_SECRET_KEY: ""
+    volumes: [vault-tokens:/vault-tokens:ro]
+    depends_on:
+      vault-init: { condition: service_completed_successfully }
+
+volumes:
+  vault-tokens:

@@ -3,6 +3,13 @@
 # Kimlik servisi giriş noktası. Roller: api | worker | migrate | seed | manage <argümanlar>
 set -eu
 
+
+# Secrets from Vault when configured: the service's own token reads only its own path (ADR-0013).
+# Vault yapılandırılmışsa gizli bilgiler Vault'tan; servis jetonu yalnızca kendi yolunu okur.
+if [ -n "${VAULT_ADDR:-}" ]; then
+  secrets="$(python -m finflow_common.vault env)" || exit 1
+  eval "$secrets"
+fi
 role="${1:-api}"
 [ "$#" -gt 0 ] && shift
 

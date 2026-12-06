@@ -14,3 +14,4 @@
 | [0010](0010-cdc-relay-and-event-sourced-read-model.md) | CDC outbox publisher and an event-sourced read model / CDC outbox yayımlayıcısı ve olay kaynaklı okuma modeli |
 | [0011](0011-helm-and-operator-production-profile.md) | Helm chart with a CloudNativePG + Strimzi production profile / CloudNativePG + Strimzi üretim profilli Helm chart |
 | [0012](0012-oidc-single-sign-on.md) | Single sign-on with OpenID Connect / OpenID Connect ile tek oturum açma |
+| [0013](0013-secrets-from-vault.md) | Secrets from HashiCorp Vault / Gizli bilgiler HashiCorp Vault'tan |

@@ -30,6 +30,14 @@ secrets:
   # Bir kez üretilir ve yükseltmelerde korunur; kendiniz yönetmek için existingSecret verin.
   existingSecret: ""
   demoUserPassword: "Demo!Pass2026"
+  # External Secrets Operator: build finflow-secrets from one Vault KV entry (every key a property; ADR-0013).
+  # External Secrets Operator: finflow-secrets tek bir Vault KV girdisinden oluşturulur.
+  externalSecrets:
+    enabled: false
+    apiVersion: external-secrets.io/v1
+    storeRef: { name: vault, kind: ClusterSecretStore }
+    key: finflow/kubernetes
+    refreshInterval: 1h
   oidcClientSecret: ""
 
 defaults:

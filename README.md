@@ -63,7 +63,7 @@ lab, and verify that no money is ever lost or created.
 | **Consistency** | Row-level locking, CHECK constraints, unique operation ids – concurrency tests prove there is no double spending |
 | **Fraud** | 7 behavioural rules + an Isolation Forest trained on synthetic data, risk levels, manual review, optional LLM explanations |
 | **Reconciliation** | 8 periodic checks: ledger vs. account balances, event-sourced model vs. account service, pending payments, stuck sagas, outbox backlog, expired reservations … |
-| **Security** | RS256 JWT + refresh rotation, OIDC single sign-on (Authorization Code + PKCE; Dex locally), RBAC (5 roles) + object-level authorization, rate limiting, audit log, data masking |
+| **Security** | RS256 JWT + refresh rotation, OIDC single sign-on (Authorization Code + PKCE; Dex locally), secrets from Vault with per-service policies and rotation, RBAC (5 roles) + object-level authorization, rate limiting, audit log, data masking |
 | **Observability** | Structured JSON logs with correlation ids, OpenTelemetry → Jaeger, Prometheus metrics, Grafana dashboard, alert rules |
 | **Failure lab** | 11 scripted scenarios (crash, ledger outage, Kafka interruption, duplicates, timeouts, saga failure …) with automatic verification |
 | **UI** | React + TypeScript + Tailwind + shadcn/ui, light & dark mode, fully **English & Turkish** |
@@ -523,6 +523,7 @@ sensitive fields, secrets from the environment, Kubernetes NetworkPolicies, non-
 | CDC instead of the relays (Debezium): start, verify, switch back | `make cdc-up`, `make cdc-check`, `make cdc-down` |
 | Helm chart: lint + every profile against Kubernetes and CNPG/Strimzi schemas | `make helm-check` |
 | Single sign-on through the local Dex (real login form, replay, wrong password) | `make sso-check` |
+| Secrets from Vault: start, verify isolation, rotate DB passwords, go back | `make vault-up`, `make vault-check`, `make vault-rotate`, `make vault-down` |
 | Production profile on kind (CloudNativePG + Strimzi), then e2e through it | `make k8s-kind`, `make k8s-kind-test`, `make k8s-kind-down` |
 | Load tests (Locust) | `make load-100`, `make load-500`, `make load-1000` |
 

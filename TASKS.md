@@ -88,9 +88,13 @@ Açıklama: `[x]` tamamlandı ve test edildi · `[~]` uygulandı, kısmen doğru
       verification, external identities, role mapping for new users only), Dex in compose, Helm `oidc.*`, UI
       button + callback; 12 unit tests, `make sso-check` 11/11 (ADR-0012) / OIDC tek oturum açma
 
+- [x] Secrets from Vault: per-service KV entry + read-only policy + token, entrypoint hook (compose values blank),
+      `make vault-rotate` (8 DB roles + internal token), `vault-down`, External Secrets in the chart; vault-check
+      17/17, e2e 39/39 with Vault and after rotation (ADR-0013) / Vault'tan gizli bilgiler
+
 ## Phase 10 – Documentation & GitHub / Dokümantasyon ve GitHub
 - [x] README (EN) + README.tr.md, diagrams, demo walkthrough, screenshots
-- [x] ADRs 0001–0012 (EN + TR)
+- [x] ADRs 0001–0013 (EN + TR)
 - [x] CONTRIBUTING, SECURITY, LICENSE (MIT), roadmap
 - [x] GitHub Actions CI, Makefile, `.env.example`, Kubernetes manifests (Kustomize, generated)
 
@@ -124,3 +128,4 @@ Açıklama: `[x]` tamamlandı ve test edildi · `[~]` uygulandı, kısmen doğru
 | 2026-12-06 | Account-stream facts are identified by business operation (`op:<operation_id>`), not event id: re-sent saga commands make the idempotent account service re-emit replies with new event ids (reconciliation found 120 accounts double-counted). Lost history (no events 2026-12-06 08:16–08:48, Kafka topics recreated) is corrected by an operator-appended `ADJUSTED` fact with a reason – never by rewriting the stream; the 40 corrections net to 0.00. |
 | 2026-12-06 | Helm chart with `bundled` (compose-like) and `operators` profiles; production = one CloudNativePG cluster per service (own server, connection budget, WAL, failover, backups) + Strimzi KRaft Kafka RF 3 / min ISR 2. KafkaTopic resources are generated from the event catalog (drift-tested). Strimzi 1.x forces kafka.strimzi.io/v1 and Kafka 4.x in that profile. |
 | 2026-12-06 | Consumers subscribe only after all their topics exist (`consumer_waiting_for_topics`, give up after 10 min → loop restart): on kind four workers that started before Strimzi created the topics never joined their groups until restarted. KafkaTopic resource names replace `_` with `-` (RFC 1123), real name in `spec.topicName`. |
+| 2026-12-06 | Vault secrets are loaded by the entrypoints (shell export), not by the applications: no code change per framework, and `docker inspect` shows blank values. Rotation = ALTER ROLE + Vault write + recreate; dev-mode Vault only for the demo. |
