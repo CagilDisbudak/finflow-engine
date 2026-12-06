@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -44,6 +44,30 @@ def token(role: str = "CUSTOMER", user_id: str | None = None, **kwargs: Any) -> 
 
 def auth(role: str = "CUSTOMER", user_id: str | None = None, **kwargs: Any) -> dict[str, str]:
     return {"Authorization": f"Bearer {token(role, user_id, **kwargs)}"}
+
+
+class FreshAuth(Mapping[str, str]):
+    """Headers that mint a new token on every request.
+
+    A module-level ``auth(...)`` token is created once at import; when the laptop sleeps during a long ``make test``
+    the wall clock keeps running (pytest's monotonic timer does not), so later tests failed with TOKEN_EXPIRED.
+    Her istekte yeni token üreten başlıklar (uyku sonrası süresi dolmuş token sorununu giderir).
+    """
+
+    def __init__(self, role: str, user_id: str | None = None) -> None:
+        self.role = role
+        self.user_id = user_id or str(uuid.uuid4())
+
+    def __getitem__(self, key: str) -> str:
+        if key != "Authorization":
+            raise KeyError(key)
+        return f"Bearer {token(self.role, self.user_id)}"
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(("Authorization",))
+
+    def __len__(self) -> int:
+        return 1
 
 
 @pytest.fixture

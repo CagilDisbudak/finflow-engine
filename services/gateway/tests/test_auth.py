@@ -117,3 +117,21 @@ async def test_jwks_unreachable_returns_503(make_settings) -> None:
     assert resp.status_code == 503
     assert resp.json()["error"]["code"] == "SERVICE_UNAVAILABLE"
     assert not rec.requests
+
+
+def test_fresh_auth_mints_the_token_at_request_time(monkeypatch):
+    """Simulates a laptop sleeping for an hour mid-suite: the header still carries a token issued "now".
+
+    Bir saatlik uyku sonrası bile başlık o anda üretilmiş bir token taşır."""
+    import time
+
+    import jwt
+
+    from tests.conftest import FreshAuth
+
+    headers = FreshAuth("ADMIN")
+    real = time.time
+    monkeypatch.setattr(time, "time", lambda: real() + 3600)
+    claims = jwt.decode(headers["Authorization"].removeprefix("Bearer "), options={"verify_signature": False})
+    assert claims["iat"] >= real() + 3600 - 5 and claims["role"] == "ADMIN"
+    assert dict(headers).keys() == {"Authorization"}

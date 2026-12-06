@@ -17,12 +17,12 @@ import pytest
 from gateway_service.simulations import scenarios as scenario_module
 from gateway_service.simulations.context import ScenarioError
 from gateway_service.simulations.scenarios import SCENARIOS, Scenario
-from tests.conftest import PRIVATE_KEY, PUBLIC_KEY, auth, requires_redis, running_gateway
+from tests.conftest import PRIVATE_KEY, PUBLIC_KEY, FreshAuth, requires_redis, running_gateway
 from tests.fakebank import FakeBank
 
 pytestmark = [requires_redis]
 BASE = "/api/v1/admin/simulations"
-ADMIN = auth("ADMIN")
+ADMIN = FreshAuth("ADMIN")  # fresh token per request (see conftest.FreshAuth)
 SIM_SETTINGS: dict[str, Any] = {
     "simulation_time_scale": 0.1,
     "simulation_poll_interval_seconds": 0.02,
