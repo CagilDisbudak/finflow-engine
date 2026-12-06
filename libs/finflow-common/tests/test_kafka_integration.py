@@ -194,3 +194,32 @@ def test_group_lag_returns_to_zero_despite_transaction_markers(topics):
     finally:
         probe.close()
     assert high == 6 and committed.offset == high  # lag 0
+
+
+def test_consumer_started_before_its_topic_exists_still_consumes(topics):
+    """The kind finding: a worker that starts before Strimzi created its topics must still join and consume.
+    kind bulgusu: Strimzi topic'leri oluşturmadan başlayan worker yine de gruba katılıp tüketmeli."""
+    from finflow_common.messaging.producer import OutgoingMessage
+
+    group = f"test-late-{uuid.uuid4().hex[:8]}"
+    topic = f"test-late-src-{uuid.uuid4().hex[:8]}"
+    seen = threading.Event()
+    proc = MessageProcessor(service="test", group_id=group,
+                            handlers={"customer.registered": lambda e, ctx: seen.set()},
+                            producer=KafkaProducer(BOOTSTRAP, "test-late", transactional=True))
+    runner = KafkaConsumerRunner(bootstrap_servers=BOOTSTRAP, group_id=group, topics=[topic], processor=proc)
+    t = threading.Thread(target=runner.run, daemon=True)
+    t.start()
+    time.sleep(5)  # the runner waits: neither the topic nor its retry topic exists yet
+    _create_topics(topic, f"retry.{group}", f"dlq.{group}")
+    env = new_event("customer.registered", {"customer_id": uuid.uuid4(), "registered_at": datetime.now(UTC)},
+                    producer="identity-service", key="late")
+    time.sleep(8)  # subscribe + first rebalance / abonelik + ilk dengeleme
+    feeder = KafkaProducer(BOOTSTRAP, "test-late-feed", transactional=False)
+    feeder.publish_batch([OutgoingMessage(topic, "late", env.to_bytes())])
+    feeder.close()
+    try:
+        assert seen.wait(40)
+    finally:
+        runner.stop_event.set()
+        t.join(15)

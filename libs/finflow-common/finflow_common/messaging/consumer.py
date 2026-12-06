@@ -298,6 +298,7 @@ class KafkaConsumerRunner:
     def run(self) -> None:
         from confluent_kafka import KafkaException, TopicPartition
 
+        self._wait_for_topics()
         self._consumer.subscribe(self.topics, on_revoke=self._forget_revoked)
         log.info("consumer_started", group=self.processor.group_id, topics=self.topics, batch_size=self.batch_size)
         if self.batch_size > 1 and self.batch_transaction is not None:
@@ -349,6 +350,36 @@ class KafkaConsumerRunner:
                 self._consumer.close()
             finally:
                 self.processor.producer.close()
+
+    def _wait_for_topics(self, give_up_after: float = 600.0) -> None:
+        """Subscribe only once every topic exists.
+
+        On Kubernetes, Strimzi creates KafkaTopic resources asynchronously. Consumers that subscribed before their
+        topics existed were seen never to join their group (no error, no assignment) until they were restarted.
+        Compose hid this because ``kafka-init`` runs first. Giving up raises, so the worker's consumer loop restarts.
+
+        Yalnızca tüm topic'ler var olduğunda abone olunur: Strimzi topic'leri eşzamansız oluşturur; topic'leri
+        oluşmadan abone olan tüketicilerin gruba hiç katılmadığı görüldü (yeniden başlatılana kadar)."""
+        list_topics = getattr(self._consumer, "list_topics", None)
+        if list_topics is None:  # test doubles / test araçları
+            return
+        started = last_log = time.monotonic()
+        while not self.stop_event.is_set():
+            try:
+                metadata = list_topics(timeout=10)
+                missing = [t for t in self.topics
+                           if t not in metadata.topics or metadata.topics[t].error is not None]
+            except Exception as exc:  # broker not reachable yet / broker henüz erişilemez
+                missing = [f"(metadata: {str(exc)[:120]})"]
+            if not missing:
+                return
+            now = time.monotonic()
+            if now - last_log >= 30:
+                log.warning("consumer_waiting_for_topics", group=self.processor.group_id, missing=missing)
+                last_log = now
+            if now - started > give_up_after:
+                raise RuntimeError(f"topics still missing after {give_up_after:.0f}s: {missing}")
+            self.stop_event.wait(3)
 
     def _forward_with_offset(
         self, msg: Any, topic_partition_cls: Any, forwarded: list[bool]

@@ -62,7 +62,9 @@ Açıklama: `[x]` tamamlandı ve test edildi · `[~]` uygulandı, kısmen doğru
 - [~] Handler batching: the reporting projection now handles up to 200 events per transaction (savepoint per event,
       offsets after commit; unit + real-broker tests) – **throughput effect not yet measured** (`make pipeline-bench`
       with `REPORTING_CONSUMER_BATCH_SIZE=1` vs `200`) / toplu işleme uygulandı, etkisi henüz ölçülmedi
-- [ ] Separate PostgreSQL instances per service in a production profile (Postgres is the next shared bottleneck)
+- [x] Separate PostgreSQL instances per service in a production profile: Helm chart `deploy/helm/finflow`, one
+      CloudNativePG cluster per service + Strimzi Kafka (RF 3), validated with kubeconform (CI) and on kind
+      (ADR-0011) / servis başına ayrı PostgreSQL
 - [x] Multi-currency transfers: single-use FX quotes (payment rate book, spread, 60 s), entries balanced per
       currency through SYSTEM:FX:<CUR>, spread revenue, FX revaluation (ledger, on demand + every 15 min),
       FX-aware account capture, USD-equivalent large-amount fraud rule, UI quote panel and admin FX tab,
@@ -84,7 +86,7 @@ Açıklama: `[x]` tamamlandı ve test edildi · `[~]` uygulandı, kısmen doğru
 
 ## Phase 10 – Documentation & GitHub / Dokümantasyon ve GitHub
 - [x] README (EN) + README.tr.md, diagrams, demo walkthrough, screenshots
-- [x] ADRs 0001–0010 (EN + TR)
+- [x] ADRs 0001–0011 (EN + TR)
 - [x] CONTRIBUTING, SECURITY, LICENSE (MIT), roadmap
 - [x] GitHub Actions CI, Makefile, `.env.example`, Kubernetes manifests (Kustomize, generated)
 
@@ -116,3 +118,5 @@ Açıklama: `[x]` tamamlandı ve test edildi · `[~]` uygulandı, kısmen doğru
 | 2026-12-06 | CDC stays an opt-in override; the relay remains the default (no logical replication, no ~700 MB JVM, no slot to operate). The sweeper derives PUBLISHED from the slot's confirmed LSN, so backlog/reconciliation need no CDC-specific code. Debezium's poll.interval.ms 500 → 50 (6.1 s → 0.84 s per transfer). |
 | 2026-12-06 | Event-sourced model in reporting with its own permanent store (the event log is purged after 14 days); balances are sums → order-independent fold; snapshots are only used for `as of t` when all their events happened before t. |
 | 2026-12-06 | Account-stream facts are identified by business operation (`op:<operation_id>`), not event id: re-sent saga commands make the idempotent account service re-emit replies with new event ids (reconciliation found 120 accounts double-counted). Lost history (no events 2026-12-06 08:16–08:48, Kafka topics recreated) is corrected by an operator-appended `ADJUSTED` fact with a reason – never by rewriting the stream; the 40 corrections net to 0.00. |
+| 2026-12-06 | Helm chart with `bundled` (compose-like) and `operators` profiles; production = one CloudNativePG cluster per service (own server, connection budget, WAL, failover, backups) + Strimzi KRaft Kafka RF 3 / min ISR 2. KafkaTopic resources are generated from the event catalog (drift-tested). Strimzi 1.x forces kafka.strimzi.io/v1 and Kafka 4.x in that profile. |
+| 2026-12-06 | Consumers subscribe only after all their topics exist (`consumer_waiting_for_topics`, give up after 10 min → loop restart): on kind four workers that started before Strimzi created the topics never joined their groups until restarted. KafkaTopic resource names replace `_` with `-` (RFC 1123), real name in `spec.topicName`. |

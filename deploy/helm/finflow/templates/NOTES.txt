@@ -1,0 +1,13 @@
+FinFlow {{ .Chart.AppVersion }} – profile "{{ .Values.profile }}" in namespace {{ .Release.Namespace }}.
+Educational simulation only – no real money. / Yalnızca eğitim amaçlı simülasyon – gerçek para yok.
+
+  kubectl -n {{ .Release.Namespace }} get pods
+  kubectl -n {{ .Release.Namespace }} port-forward svc/frontend 5173:80      # UI  → http://localhost:5173
+  kubectl -n {{ .Release.Namespace }} port-forward svc/gateway 8800:8800     # API → http://localhost:8800
+{{- if .Values.jobs.seedStaff }}
+  Demo login: admin@finflow.local / (secret finflow-secrets, key demo-user-password)
+{{- end }}
+{{- if eq .Values.profile "operators" }}
+  Databases: kubectl -n {{ .Release.Namespace }} get clusters.postgresql.cnpg.io
+  Kafka:     kubectl -n {{ .Release.Namespace }} get kafka,kafkanodepool,kafkatopic
+{{- end }}

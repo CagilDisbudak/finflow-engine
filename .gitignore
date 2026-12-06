@@ -32,3 +32,4 @@ loadtest/results/raw/
 .DS_Store
 *.log
 .hypothesis/
+.helm-render.yaml

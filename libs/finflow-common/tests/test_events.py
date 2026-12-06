@@ -45,3 +45,16 @@ def test_tolerant_reader_ignores_unknown_fields():
     parsed = model.model_validate({"customer_id": str(uuid.uuid4()), "registered_at": datetime.now(UTC).isoformat(),
                                    "future_field": 1})
     assert not hasattr(parsed, "future_field")
+
+
+def test_helm_topic_list_matches_the_catalog():
+    """The Helm chart's KafkaTopic resources come from files/topics.json – it must follow the catalog.
+    Helm chart'ının KafkaTopic kaynakları files/topics.json'dan gelir – katalogla aynı kalmalı.
+    Regenerate / yeniden üret: python -m finflow_common.messaging.topics --json > deploy/helm/finflow/files/topics.json"""
+    import json
+    from pathlib import Path
+
+    from finflow_common.messaging.topics import topic_specs
+
+    path = Path(__file__).resolve().parents[3] / "deploy" / "helm" / "finflow" / "files" / "topics.json"
+    assert json.loads(path.read_text()) == topic_specs()

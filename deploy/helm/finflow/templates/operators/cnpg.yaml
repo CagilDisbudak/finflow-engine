@@ -1,0 +1,65 @@
+{{- if eq .Values.profile "operators" }}
+{{- /*
+Production profile: one CloudNativePG cluster per service (separate PostgreSQL per service: no shared server, no
+shared connection limit, independent failover, backups and upgrades). CNPG creates finflow-<svc>-db-app (owner
+credentials) and the services finflow-<svc>-db-rw (primary) / -ro (replicas).
+Üretim profili: servis başına bir CloudNativePG kümesi (servis başına ayrı PostgreSQL).
+*/}}
+{{- range $name, $svc := .Values.services }}
+{{- if $svc.database }}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: finflow-{{ $name }}-db
+  labels:
+    {{- include "finflow.labels" $ | nindent 4 }}
+    finflow/service: {{ $name }}
+spec:
+  instances: {{ $.Values.cnpg.instances }}
+  imageName: {{ $.Values.cnpg.imageName }}
+  primaryUpdateStrategy: unsupervised
+  # Seconds a smart shutdown waits for clients before switching to a fast one (workers keep pooled connections).
+  # Akıllı kapanmanın istemcileri bekleme süresi (worker'lar havuzlu bağlantıları açık tutar).
+  smartShutdownTimeout: {{ $.Values.cnpg.smartShutdownTimeout }}
+  bootstrap:
+    initdb:
+      database: finflow_{{ $name }}
+      owner: {{ $name }}_svc
+  postgresql:
+    parameters: {{- toYaml $.Values.cnpg.parameters | nindent 6 }}
+  storage:
+    size: {{ $.Values.cnpg.storage }}
+    {{- with $.Values.cnpg.storageClass }}
+    storageClass: {{ . }}
+    {{- end }}
+  resources: {{- toYaml $.Values.cnpg.resources | nindent 4 }}
+  affinity:
+    enablePodAntiAffinity: true
+    topologyKey: kubernetes.io/hostname
+  monitoring:
+    enablePodMonitor: {{ $.Values.cnpg.monitoring }}
+  {{- if $.Values.cnpg.backup.enabled }}
+  backup:
+    retentionPolicy: {{ $.Values.cnpg.backup.retentionPolicy | quote }}
+    barmanObjectStore:
+      destinationPath: "{{ $.Values.cnpg.backup.destinationPath }}/{{ $name }}"
+      endpointURL: {{ $.Values.cnpg.backup.endpointURL | quote }}
+      s3Credentials:
+        accessKeyId: { name: {{ $.Values.cnpg.backup.secretName }}, key: ACCESS_KEY_ID }
+        secretAccessKey: { name: {{ $.Values.cnpg.backup.secretName }}, key: ACCESS_SECRET_KEY }
+      wal: { compression: gzip }
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: finflow-{{ $name }}-db-daily
+  labels: {{- include "finflow.labels" $ | nindent 4 }}
+spec:
+  schedule: {{ $.Values.cnpg.backup.schedule | quote }}
+  backupOwnerReference: self
+  cluster: { name: finflow-{{ $name }}-db }
+  {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

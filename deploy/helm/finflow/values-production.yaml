@@ -1,0 +1,60 @@
+# Production profile / Üretim profili – requires the CloudNativePG and Strimzi operators in the cluster.
+#   helm upgrade --install finflow deploy/helm/finflow -n finflow --create-namespace -f deploy/helm/finflow/values-production.yaml
+# Every service gets its own PostgreSQL cluster (3 instances); Kafka runs as 3 KRaft nodes with RF 3 / min ISR 2.
+# Her servisin kendi PostgreSQL kümesi (3 örnek); Kafka 3 KRaft düğümü, RF 3 / min ISR 2.
+profile: operators
+
+image:
+  registry: ghcr.io/finflow
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+config:
+  logLevel: INFO
+  otelEndpoint: http://otel-collector.observability:4318
+  otelSampleRatio: "0.05"
+
+defaults:
+  replicas: 2
+  workerReplicas: 2
+  webConcurrency: 2
+  resources:
+    requests: { cpu: 200m, memory: 256Mi }
+    limits: { memory: 768Mi }
+
+services:
+  orchestrator: { workerReplicas: 3 }
+  ledger: { workerReplicas: 3 }
+
+cnpg:
+  instances: 3
+  storage: 20Gi
+  monitoring: true
+  backup:
+    enabled: false   # set destinationPath/endpointURL/secretName and enable / ayarlayıp etkinleştirin
+
+strimzi:
+  replicas: 3
+  storage: 50Gi
+  topicReplicas: 3
+  minInsyncReplicas: 2
+
+jobs:
+  seedStaff: false
+
+ingress:
+  enabled: true
+  className: nginx
+  host: finflow.example.com
+  tls: { enabled: true, secretName: finflow-tls }
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 8
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1

@@ -1,0 +1,55 @@
+{{- if .Values.schemaRegistry.enabled }}
+# Karapace (Confluent Schema Registry API), schemas in the `_schemas` topic (ADR-0009).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: schema-registry
+  labels: {{- include "finflow.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: schema-registry }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: schema-registry, app.kubernetes.io/part-of: finflow }
+    spec:
+      containers:
+        - name: karapace
+          image: {{ .Values.schemaRegistry.image }}
+          command: ["python3", "-m", "karapace"]
+          env:
+            - { name: KARAPACE_KARAPACE_REGISTRY, value: "true" }
+            - { name: KARAPACE_HOST, value: "0.0.0.0" }
+            - { name: KARAPACE_PORT, value: "8081" }
+            - { name: KARAPACE_ADVERTISED_HOSTNAME, value: schema-registry }
+            - { name: KARAPACE_BOOTSTRAP_URI, value: {{ include "finflow.kafkaBootstrap" . | quote }} }
+            - { name: KARAPACE_CLIENT_ID, value: schema-registry }
+            - { name: KARAPACE_GROUP_ID, value: schema-registry }
+            - { name: KARAPACE_MASTER_ELIGIBILITY, value: "true" }
+            - { name: KARAPACE_TOPIC_NAME, value: _schemas }
+            - { name: KARAPACE_REPLICATION_FACTOR, value: {{ ternary .Values.strimzi.topicReplicas 1 (eq .Values.profile "operators") | quote }} }
+            - { name: KARAPACE_COMPATIBILITY, value: BACKWARD_TRANSITIVE }
+            - { name: KARAPACE_LOG_LEVEL, value: WARNING }
+          ports: [{ containerPort: 8081 }]
+          {{- $check := list "python3" "-c" "import json,sys,urllib.request as u; s=json.load(u.urlopen('http://localhost:8081/_health', timeout=3))['status']; sys.exit(0 if s.get('schema_registry_ready') and s.get('schema_registry_primary_url') else 1)" }}
+          readinessProbe:
+            exec: { command: {{ $check | toJson }} }
+            periodSeconds: 10
+            failureThreshold: 30
+          # Karapace may not recover after a broker stall → restart when it stays unready (ADR-0009).
+          livenessProbe:
+            exec: { command: {{ $check | toJson }} }
+            periodSeconds: 10
+            initialDelaySeconds: 120
+            failureThreshold: 9
+          resources: {{- toYaml .Values.schemaRegistry.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: schema-registry
+  labels: {{- include "finflow.labels" . | nindent 4 }}
+spec:
+  selector: { app.kubernetes.io/name: schema-registry }
+  ports: [{ port: 8081 }]
+{{- end }}

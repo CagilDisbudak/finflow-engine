@@ -1,0 +1,93 @@
+{{- /*
+One Deployment per role (api, worker, celery) and one Service per API. API pods run their migrations on start
+(idempotent; a concurrent duplicate fails and the pod restarts into a no-op).
+Rol başına bir Deployment (api, worker, celery) ve API başına bir Service. API pod'ları açılışta migrasyonu çalıştırır.
+*/}}
+{{- range $name, $svc := .Values.services }}
+{{- $roles := list "api" }}
+{{- if $svc.worker }}{{ $roles = append $roles "worker" }}{{ end }}
+{{- if $svc.celery }}{{ $roles = append $roles "celery" }}{{ end }}
+{{- range $role := $roles }}
+{{- $app := ternary $name (printf "%s-%s" $name $role) (eq $role "api") }}
+{{- $replicas := ternary (default $.Values.defaults.replicas $svc.replicas) (default $.Values.defaults.workerReplicas $svc.workerReplicas) (eq $role "api") }}
+{{- if eq $role "celery" }}{{ $replicas = 1 }}{{ end }}{{/* beat must be a singleton / beat tekil olmalı */}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $app }}
+  labels:
+    {{- include "finflow.labels" $ | nindent 4 }}
+    app.kubernetes.io/name: {{ $app }}
+    finflow/role: {{ $role }}
+spec:
+  {{- if not (and $.Values.autoscaling.enabled (eq $role "api") (has $name $.Values.autoscaling.services)) }}
+  replicas: {{ $replicas }}
+  {{- end }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: { app.kubernetes.io/name: {{ $app }} }
+  strategy:
+    {{- if eq $role "celery" }}
+    type: Recreate
+    {{- else }}
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+    {{- end }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ $app }}
+        app.kubernetes.io/part-of: finflow
+        finflow/role: {{ $role }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ ternary $svc.port 9100 (eq $role "api") | quote }}
+        prometheus.io/path: /metrics
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") $ | sha256sum | trunc 16 }}
+    spec:
+      {{- include "finflow.pullSecrets" $ | nindent 6 }}
+      terminationGracePeriodSeconds: 30
+      securityContext: { fsGroup: 10001 }
+      containers:
+        - name: {{ $app }}
+          image: {{ include "finflow.image" (dict "root" $ "name" $name) }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          args: [{{ $role | quote }}]
+          {{- include "finflow.appEnv" (dict "root" $ "name" $name "svc" $svc) | nindent 10 }}
+          ports:
+            {{- if eq $role "api" }}
+            - { name: http, containerPort: {{ $svc.port }} }
+            {{- else }}
+            - { name: metrics, containerPort: 9100 }
+            {{- end }}
+          {{- if eq $role "api" }}
+          startupProbe:
+            httpGet: { path: /health/live, port: {{ $svc.port }} }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /health/ready, port: {{ $svc.port }} }
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /health/live, port: {{ $svc.port }} }
+            periodSeconds: 15
+            failureThreshold: 4
+          {{- end }}
+          resources: {{- toYaml (default $.Values.defaults.resources $svc.resources) | nindent 12 }}
+          {{- include "finflow.securityContext" $ | nindent 10 }}
+{{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "finflow.labels" $ | nindent 4 }}
+    app.kubernetes.io/name: {{ $name }}
+spec:
+  selector: { app.kubernetes.io/name: {{ $name }} }
+  ports:
+    - { name: http, port: {{ $svc.port }}, targetPort: {{ $svc.port }} }
+{{- end }}

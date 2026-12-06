@@ -1,0 +1,71 @@
+{{- /*
+One-off jobs, one per release revision (Jobs are immutable). They retry until their dependency is up.
+Tek seferlik işler, sürüm başına bir tane (Job'lar değiştirilemez); bağımlılıkları hazır olana kadar yeniden dener.
+*/}}
+{{- $ledger := .Values.services.ledger }}
+{{- if and .Values.jobs.topics (ne .Values.profile "operators") }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kafka-topics-r{{ .Release.Revision }}
+  labels: {{- include "finflow.labels" . | nindent 4 }}
+spec:
+  backoffLimit: 20
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      {{- include "finflow.pullSecrets" . | nindent 6 }}
+      containers:
+        - name: topics
+          image: {{ include "finflow.image" (dict "root" . "name" "ledger") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["python", "-m", "finflow_common.messaging.topics", "--bootstrap", "kafka:9092", "--replication", "1"]
+          {{- include "finflow.securityContext" . | nindent 10 }}
+{{- end }}
+{{- if and .Values.jobs.schemaInit .Values.schemaRegistry.enabled }}
+---
+# Deploy gate: registers the schemas of this image; fails on an incompatible change (ADR-0009).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: schema-init-r{{ .Release.Revision }}
+  labels: {{- include "finflow.labels" . | nindent 4 }}
+spec:
+  backoffLimit: 20
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      {{- include "finflow.pullSecrets" . | nindent 6 }}
+      containers:
+        - name: register
+          image: {{ include "finflow.image" (dict "root" . "name" "ledger") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["python", "-m", "finflow_common.events.registry", "register", "--url", "http://schema-registry:8081"]
+          {{- include "finflow.securityContext" . | nindent 10 }}
+{{- end }}
+{{- if .Values.jobs.seedStaff }}
+---
+# Demo staff accounts (admin/operator/auditor/support @finflow.local). / Demo personel hesapları.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: seed-staff-r{{ .Release.Revision }}
+  labels: {{- include "finflow.labels" . | nindent 4 }}
+spec:
+  backoffLimit: 30
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      {{- include "finflow.pullSecrets" . | nindent 6 }}
+      containers:
+        - name: seed
+          image: {{ include "finflow.image" (dict "root" . "name" "identity") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["python", "manage.py", "seed_staff"]
+          {{- include "finflow.appEnv" (dict "root" . "name" "identity" "svc" .Values.services.identity) | nindent 10 }}
+          {{- include "finflow.securityContext" . | nindent 10 }}
+{{- end }}

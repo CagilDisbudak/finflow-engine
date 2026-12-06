@@ -1,0 +1,49 @@
+# kind smoke test: the operators profile, shrunk to one instance each, with locally built images.
+# kind duman testi: tek örneğe küçültülmüş operators profili, yerelde derlenmiş imajlarla.
+#   make k8s-kind   (scripts/k8s_kind.sh)
+profile: operators
+
+image:
+  registry: finflow
+  tag: local
+  pullPolicy: Never   # loaded with `kind load docker-image` / `kind load` ile yüklenir
+
+defaults:
+  replicas: 1
+  workerReplicas: 1
+  webConcurrency: 1
+  resources:
+    requests: { cpu: 20m, memory: 128Mi }
+    limits: { memory: 384Mi }
+
+config:
+  corsOrigins: http://localhost:5173
+  # The e2e checks pin fraud decisions through the failure lab's fault flags. / e2e kontrolleri hata bayraklarını kullanır.
+  chaosEnabled: true
+
+cnpg:
+  instances: 1
+  smartShutdownTimeout: 15   # a busy laptop: do not wait 3 min for pooled connections / yoğun makinede beklemeyin
+  storage: 1Gi
+  resources:
+    requests: { cpu: 20m, memory: 96Mi }
+    limits: { memory: 256Mi }
+  parameters:
+    max_connections: "100"
+    shared_buffers: 32MB
+
+strimzi:
+  replicas: 1
+  storage: 2Gi
+  topicReplicas: 1
+  minInsyncReplicas: 1
+  resources:
+    requests: { cpu: 100m, memory: 640Mi }
+    limits: { memory: 1Gi }
+
+redis:
+  storage: 256Mi
+schemaRegistry:
+  resources:
+    requests: { cpu: 20m, memory: 128Mi }
+    limits: { memory: 320Mi }

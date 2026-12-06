@@ -1,0 +1,63 @@
+{{- if .Values.networkPolicy.enabled }}
+# Default deny ingress; traffic only inside the namespace, plus the ingress controller to the edge.
+# Varsayılan olarak gelen trafik reddedilir; yalnızca namespace içi ve ingress denetleyicisinden uca izin verilir.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  labels: {{- include "finflow.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-same-namespace
+  labels: {{- include "finflow.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  ingress:
+    - from: [{ podSelector: {} }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-to-edge
+  labels: {{- include "finflow.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app.kubernetes.io/name, operator: In, values: [gateway, frontend] }
+  ingress:
+    - from:
+        - namespaceSelector: {}
+          podSelector: { matchLabels: { app.kubernetes.io/name: ingress-nginx } }
+{{- if eq .Values.profile "operators" }}
+---
+# The operators (other namespaces) must reach their instances. / Operatörler kendi örneklerine erişebilmeli.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-operators
+  labels: {{- include "finflow.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: cnpg.io/cluster, operator: Exists }
+  ingress:
+    - from: [{ namespaceSelector: {} }]
+      ports: [{ port: 8000 }, { port: 5432 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-strimzi
+  labels: {{- include "finflow.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { strimzi.io/cluster: finflow-kafka }
+  ingress:
+    - from: [{ namespaceSelector: {} }]
+{{- end }}
+{{- end }}

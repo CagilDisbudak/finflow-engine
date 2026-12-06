@@ -520,6 +520,8 @@ sensitive fields, secrets from the environment, Kubernetes NetworkPolicies, non-
 | Real network faults (Toxiproxy: DB latency/outage, hung HTTP dependency, connection resets) | `make chaos-up` then `make chaos-network` |
 | Event contracts: snapshots current + compatible with `HEAD` in the schema registry | `make schemas-check` (`make schemas` regenerates) |
 | CDC instead of the relays (Debezium): start, verify, switch back | `make cdc-up`, `make cdc-check`, `make cdc-down` |
+| Helm chart: lint + every profile against Kubernetes and CNPG/Strimzi schemas | `make helm-check` |
+| Production profile on kind (CloudNativePG + Strimzi), then e2e through it | `make k8s-kind`, `make k8s-kind-test`, `make k8s-kind-down` |
 | Load tests (Locust) | `make load-100`, `make load-500`, `make load-1000` |
 
 Coverage includes unit, integration, API, saga compensation, outbox, duplicate events, idempotency, concurrency /
@@ -534,6 +536,7 @@ double-spending, Hypothesis property tests for the ledger, fraud, authorization 
 | End-to-end invariant checks (`make e2e`, incl. cross-currency) | 39 / 39 |
 | Network chaos through Toxiproxy (`make chaos-network`, nightly in CI) | 14 / 14 |
 | CDC publishing through Debezium (`make cdc-check`) + e2e in CDC mode | 20 / 20 + 39 / 39 |
+| Helm production profile on kind: 8 CloudNativePG clusters + Strimzi Kafka 4.3, e2e through it | 39 / 39 |
 | Failure scenarios (`scripts/run_simulations.py`) | 11 / 11 |
 | Load tests | see [docs/benchmarks.md](docs/benchmarks.md) (100 users: 0 % errors, p95 16 ms) |
 | Settlement pipeline (3,000-transfer burst) | 39.6 completed TPS with 1 worker per service → 66.4 with `make up-scaled` (+68 %) |
@@ -548,7 +551,9 @@ methodology and results in [docs/benchmarks.md](docs/benchmarks.md).
 libs/finflow-common   shared library: money, event contracts, Kafka runtime, outbox/inbox, auth, observability, chaos
 services/             gateway, identity, account, payment, orchestrator, ledger, fraud, notification, reporting
 frontend/             React dashboard
-infra/                postgres init, prometheus, grafana, otel collector, kubernetes (kustomize)
+infra/                postgres init, prometheus, grafana, otel collector, toxiproxy, schema registry, kubernetes (kustomize)
+deploy/helm/finflow   Helm chart: bundled dev profile, CloudNativePG + Strimzi production profile, kind values
+contracts/schemas     JSON Schema snapshots of every event (schema registry)
 loadtest/             Locust scenarios, monitor, results
 docs/                 api, events, adr, failure recovery, benchmarks, conventions, gifs
 scripts/              seed, end-to-end checks, failure scenarios, k8s generator
@@ -561,7 +566,7 @@ scripts/              seed, end-to-end checks, failure scenarios, k8s generator
 - [ ] mTLS service mesh, Vault-based secrets, OIDC login
 - [x] Event-sourced read models with snapshotting; CDC (Debezium) as an alternative outbox relay (ADR-0010)
 - [x] Chaos experiments with real network faults (Toxiproxy) in CI
-- [ ] Helm chart and Strimzi / CloudNativePG production profile
+- [x] Helm chart and Strimzi / CloudNativePG production profile, separate PostgreSQL per service (ADR-0011)
 
 ## Contributing & license
 See [CONTRIBUTING.md](CONTRIBUTING.md). Released under the [MIT License](LICENSE).

@@ -7,10 +7,26 @@ Usage / Kullanım: ``python -m finflow_common.messaging.topics --bootstrap kafka
 from __future__ import annotations
 
 import argparse
+import json
 import time
 from typing import Any
 
 from finflow_common.events.catalog import CONSUMER_GROUPS, TOPICS, all_topic_names
+
+DLQ_RETENTION_MS = 14 * 24 * 3600 * 1000
+
+
+def topic_specs() -> list[dict[str, Any]]:
+    """Every catalog topic with partitions and config – used by ``ensure_topics`` and the Helm chart (Strimzi
+    ``KafkaTopic`` resources). / Her katalog topic'i: hem ``ensure_topics`` hem Helm chart'ı (Strimzi) kullanır."""
+    return [
+        {
+            "name": name,
+            "partitions": TOPICS[name].partitions if name in TOPICS else 3,
+            "config": {"retention.ms": str(DLQ_RETENTION_MS)} if name.startswith("dlq.") else {},
+        }
+        for name in all_topic_names(include_retry=True)
+    ]
 
 
 def ensure_topics(bootstrap: str, replication: int = 1, partitions: int | None = None, retries: int = 30) -> list[str]:
@@ -26,16 +42,11 @@ def ensure_topics(bootstrap: str, replication: int = 1, partitions: int | None =
             time.sleep(min(2 * (attempt + 1), 10))
     else:
         raise RuntimeError("Kafka not reachable")
-    wanted = all_topic_names(include_retry=True)
     new = [
-        NewTopic(
-            name,
-            num_partitions=partitions or (TOPICS[name].partitions if name in TOPICS else 3),
-            replication_factor=replication,
-            config={"retention.ms": str(14 * 24 * 3600 * 1000)} if name.startswith("dlq.") else {},
-        )
-        for name in wanted
-        if name not in existing
+        NewTopic(spec["name"], num_partitions=partitions or spec["partitions"], replication_factor=replication,
+                 config=spec["config"])
+        for spec in topic_specs()
+        if spec["name"] not in existing
     ]
     created: list[str] = []
     if new:
@@ -83,7 +94,11 @@ def main() -> None:  # pragma: no cover - CLI
     parser = argparse.ArgumentParser(description="Create FinFlow Kafka topics")
     parser.add_argument("--bootstrap", default="localhost:19094")
     parser.add_argument("--replication", type=int, default=1)
+    parser.add_argument("--json", action="store_true", help="print the topic specs (Helm chart) and exit")
     args = parser.parse_args()
+    if args.json:
+        print(json.dumps(topic_specs(), indent=2))
+        return
     created = ensure_topics(args.bootstrap, args.replication)
     print(f"created {len(created)} topics: {', '.join(created) or '-'}")
 

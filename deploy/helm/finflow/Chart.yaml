@@ -1,0 +1,11 @@
+apiVersion: v2
+name: finflow
+description: >-
+  FinFlow – distributed banking simulation (educational, no real money). Bundled infrastructure for development or
+  a production profile on CloudNativePG (one PostgreSQL cluster per service) and Strimzi (Kafka).
+  FinFlow – dağıtık bankacılık simülasyonu (eğitim amaçlı).
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.27.0-0"
+keywords: [banking, kafka, saga, outbox, cloudnative-pg, strimzi]

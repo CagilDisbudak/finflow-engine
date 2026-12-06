@@ -87,6 +87,16 @@ jobs:
           git rev-parse --verify -q "${BASE}^{commit}" >/dev/null || BASE=HEAD
           PY=.venv/bin/python scripts/schema_compat.sh "$BASE" http://localhost:18081
 
+  helm:
+    # Chart lint + every profile rendered and validated against Kubernetes and the CNPG/Strimzi CRD schemas.
+    # Chart denetimi + her profil Kubernetes ve CNPG/Strimzi CRD şemalarına göre doğrulanır.
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install pyyaml
+      - run: make helm-check PY=python3
+
   frontend:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }

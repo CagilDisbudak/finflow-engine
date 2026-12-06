@@ -333,3 +333,33 @@ def test_batch_mode_commits_end_of_partition_only_after_the_batch():
                                     _Eof("customer.registered", 0, 7)]], runner)
     runner.run()
     assert runner._consumer.commits[:2] == [[("customer.registered", 0, 6)], [("customer.registered", 0, 7)]]
+
+
+# ------------------------------------------------------------------------------------- wait for topics
+class _Metadata:
+    def __init__(self, names):
+        self.topics = {n: type("T", (), {"error": None})() for n in names}
+
+
+def test_runner_subscribes_only_after_every_topic_exists():
+    """Strimzi creates topics asynchronously; a consumer must not subscribe before they exist (seen stuck on kind).
+    Strimzi topic'leri eşzamansız oluşturur; tüketici topic'ler oluşmadan abone olmamalı."""
+    runner = _single_runner(lambda env, ctx: None, InMemoryProducer())
+    fake = _FakePollKafka([], runner)
+    calls = []
+
+    def list_topics(timeout):
+        calls.append(timeout)
+        return _Metadata(["customer.registered"] + (["retry.svc-group"] if len(calls) >= 3 else []))
+
+    subscribed = []
+    fake.list_topics = list_topics
+    fake.subscribe = lambda topics, on_revoke=None: subscribed.append((len(calls), sorted(topics)))
+    runner._consumer = fake
+    original_wait = runner.stop_event.wait
+    runner.stop_event.wait = lambda timeout=None: False  # no real sleeping / gerçek bekleme yok
+    try:
+        runner.run()
+    finally:
+        runner.stop_event.wait = original_wait
+    assert subscribed == [(3, ["customer.registered", "retry.svc-group"])]

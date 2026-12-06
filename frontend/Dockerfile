@@ -27,9 +27,11 @@ LABEL org.opencontainers.image.title="finflow-frontend" \
 
 # Full nginx config (pid/temp paths in /tmp so the worker can run as the non-root "nginx" user).
 COPY nginx.conf /etc/nginx/nginx.conf
+COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/finflow-entrypoint.sh
 COPY --from=build /app/dist /usr/share/nginx/html
 
 RUN rm -f /etc/nginx/conf.d/default.conf \
+ && printf 'resolver 127.0.0.11 valid=30s ipv6=off;\nmap $host $gateway { default http://gateway:8800; }\n' > /tmp/nginx-runtime.conf && chown nginx:nginx /tmp/nginx-runtime.conf \
  && chown -R nginx:nginx /usr/share/nginx/html /var/cache/nginx \
  && nginx -t -c /etc/nginx/nginx.conf \
  && rm -rf /tmp/*_temp /tmp/nginx.pid
@@ -43,4 +45,4 @@ EXPOSE 80
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
   CMD wget -q -O /dev/null http://127.0.0.1/healthz || exit 1
 
-CMD ["nginx", "-g", "daemon off;"]
+CMD ["/usr/local/bin/finflow-entrypoint.sh"]

@@ -12,3 +12,4 @@
 | [0008](0008-double-spending-prevention.md) | How double spending is prevented / Çift harcama nasıl önlenir |
 | [0009](0009-kafka-transactions-and-schema-registry.md) | Kafka transactions and a schema registry / Kafka transaction'ları ve şema kaydı |
 | [0010](0010-cdc-relay-and-event-sourced-read-model.md) | CDC outbox publisher and an event-sourced read model / CDC outbox yayımlayıcısı ve olay kaynaklı okuma modeli |
+| [0011](0011-helm-and-operator-production-profile.md) | Helm chart with a CloudNativePG + Strimzi production profile / CloudNativePG + Strimzi üretim profilli Helm chart |

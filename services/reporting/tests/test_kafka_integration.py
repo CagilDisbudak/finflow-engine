@@ -38,8 +38,19 @@ def kafka_topic():
     admin.delete_topics([name])[name].result(timeout=10)
 
 
+def _retry_topic(group: str) -> None:
+    """Workers subscribe to their retry topic too and wait until it exists (as kafka-init / Strimzi provide it).
+    Worker'lar retry topic'ine de abone olur ve var olana kadar bekler."""
+    from confluent_kafka.admin import AdminClient, NewTopic
+
+    name = f"retry.{group}"
+    admin = AdminClient({"bootstrap.servers": settings.KAFKA_BOOTSTRAP_SERVERS})  # keep a reference until done
+    admin.create_topics([NewTopic(name, num_partitions=1, replication_factor=1)])[name].result(timeout=10)
+
+
 def test_consumer_runner_logs_message_from_real_broker(kafka_topic):
     group = f"reporting-it-{uuid.uuid4().hex[:8]}"
+    _retry_topic(group)
     env = new_event("customer.registered", {"customer_id": uuid.uuid4(), "registered_at": datetime.now(UTC)},
                     producer="identity-service", key="it-key")
     producer = KafkaProducer(settings.KAFKA_BOOTSTRAP_SERVERS, client_id="reporting-it")
@@ -81,6 +92,7 @@ def test_batch_runner_consumes_from_real_broker_and_commits_offsets(kafka_topic)
     from events.management.commands.run_worker import batch_transaction
 
     group = f"reporting-it-batch-{uuid.uuid4().hex[:8]}"
+    _retry_topic(group)
     events = [new_event("customer.registered", {"customer_id": uuid.uuid4(), "registered_at": datetime.now(UTC)},
                         producer="identity-service", key=f"k{i}") for i in range(5)]
     producer = KafkaProducer(settings.KAFKA_BOOTSTRAP_SERVERS, client_id="reporting-it-batch")

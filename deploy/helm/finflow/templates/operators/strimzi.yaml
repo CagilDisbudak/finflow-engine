@@ -1,0 +1,69 @@
+{{- if eq .Values.profile "operators" }}
+{{- $rf := int .Values.strimzi.topicReplicas }}
+{{- $isr := int .Values.strimzi.minInsyncReplicas }}
+# Production profile: Strimzi-managed KRaft Kafka; topics are KafkaTopic resources generated from the event catalog
+# (files/topics.json ← python -m finflow_common.messaging.topics --json).
+# Üretim profili: Strimzi ile KRaft Kafka; topic'ler olay kataloğundan üretilen KafkaTopic kaynaklarıdır.
+apiVersion: {{ $.Values.strimzi.apiVersion }}
+kind: KafkaNodePool
+metadata:
+  name: dual
+  labels:
+    {{- include "finflow.labels" . | nindent 4 }}
+    strimzi.io/cluster: finflow-kafka
+spec:
+  replicas: {{ .Values.strimzi.replicas }}
+  roles: [controller, broker]
+  storage:
+    type: jbod
+    volumes:
+      - id: 0
+        type: persistent-claim
+        size: {{ .Values.strimzi.storage }}
+        {{- with .Values.strimzi.storageClass }}
+        class: {{ . }}
+        {{- end }}
+        deleteClaim: false
+        kraftMetadata: shared
+  resources: {{- toYaml .Values.strimzi.resources | nindent 4 }}
+---
+apiVersion: {{ $.Values.strimzi.apiVersion }}
+kind: Kafka
+metadata:
+  name: finflow-kafka
+  labels: {{- include "finflow.labels" . | nindent 4 }}
+spec:
+  kafka:
+    version: {{ .Values.strimzi.version }}
+    listeners:
+      - { name: plain, port: 9092, type: internal, tls: false }
+    config:
+      auto.create.topics.enable: false
+      default.replication.factor: {{ $rf }}
+      min.insync.replicas: {{ $isr }}
+      offsets.topic.replication.factor: {{ $rf }}
+      # Outbox batches and retry/DLQ moves are Kafka transactions (ADR-0009).
+      transaction.state.log.replication.factor: {{ $rf }}
+      transaction.state.log.min.isr: {{ $isr }}
+  entityOperator:
+    topicOperator: {}
+{{- range (.Files.Get "files/topics.json" | fromJsonArray) }}
+---
+apiVersion: {{ $.Values.strimzi.apiVersion }}
+kind: KafkaTopic
+metadata:
+  # Resource names must be RFC 1123 (no "_"); the real topic name goes to spec.topicName.
+  # Kaynak adı RFC 1123 olmalı ("_" olamaz); gerçek topic adı spec.topicName'dedir.
+  name: {{ .name | replace "_" "-" }}
+  labels:
+    {{- include "finflow.labels" $ | nindent 4 }}
+    strimzi.io/cluster: finflow-kafka
+spec:
+  topicName: {{ .name }}
+  partitions: {{ .partitions }}
+  replicas: {{ $rf }}
+  {{- with .config }}
+  config: {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}
+{{- end }}

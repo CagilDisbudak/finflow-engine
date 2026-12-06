@@ -1,0 +1,211 @@
+# FinFlow Helm values – defaults = "bundled" development profile (one PostgreSQL, one Kafka broker, in-chart).
+# FinFlow Helm değerleri – varsayılan = "bundled" geliştirme profili (tek PostgreSQL, tek Kafka broker'ı).
+# Production profile / Üretim profili: values-production.yaml (CloudNativePG + Strimzi operators required).
+#
+# One release per namespace: service names (gateway, identity, …) are fixed because services address each other by
+# name. / Namespace başına bir kurulum: servisler birbirine adla eriştiği için servis adları sabittir.
+
+# bundled = PostgreSQL/Kafka run as StatefulSets of this chart; operators = CloudNativePG clusters + Strimzi Kafka.
+# bundled = PostgreSQL/Kafka bu chart'ın StatefulSet'leri; operators = CloudNativePG kümeleri + Strimzi Kafka.
+profile: bundled
+
+image:
+  registry: ghcr.io/finflow   # images: <registry>/<service>:<tag>
+  tag: latest
+  pullPolicy: IfNotPresent
+  pullSecrets: []
+
+config:
+  environment: kubernetes
+  logLevel: INFO
+  logFormat: json
+  chaosEnabled: false
+  kafkaTransactions: true
+  otelEndpoint: ""            # e.g. http://otel-collector.observability:4318 (empty = no export)
+  otelSampleRatio: "0.1"
+  corsOrigins: ""             # empty = derived from ingress.host
+
+secrets:
+  # Generated once and kept across upgrades (lookup); set existingSecret to manage them yourself (Vault, ESO …).
+  # Bir kez üretilir ve yükseltmelerde korunur; kendiniz yönetmek için existingSecret verin.
+  existingSecret: ""
+  demoUserPassword: "Demo!Pass2026"
+
+defaults:
+  replicas: 1
+  workerReplicas: 1
+  webConcurrency: 2
+  resources:
+    requests: { cpu: 100m, memory: 192Mi }
+    limits: { memory: 512Mi }
+
+# kind: fastapi → SQLAlchemy URL (postgresql+psycopg://), django → postgresql://
+services:
+  gateway:
+    port: 8800
+    kind: fastapi
+    database: false
+    env:
+      RATE_LIMIT_ENABLED: "true"
+  identity:
+    port: 8801
+    kind: django
+    database: true
+    worker: true
+    env:
+      ACCESS_TOKEN_TTL_MINUTES: "15"
+      REFRESH_TOKEN_TTL_DAYS: "7"
+      THROTTLE_ENABLED: "true"
+  account:
+    port: 8802
+    kind: django
+    database: true
+    worker: true
+  payment:
+    port: 8803
+    kind: fastapi
+    database: true
+    worker: true
+    celery: true
+    celeryDb: 13
+    env:
+      IDEMPOTENCY_TTL_HOURS: "24"
+  orchestrator:
+    port: 8804
+    kind: fastapi
+    database: true
+    worker: true
+    env:
+      SAGA_STEP_TIMEOUT_SECONDS: "45"
+      SAGA_MAX_ATTEMPTS: "8"
+  ledger:
+    port: 8805
+    kind: fastapi
+    database: true
+    worker: true
+  fraud:
+    port: 8806
+    kind: fastapi
+    database: true
+    worker: true
+    env:
+      FRAUD_LLM_PROVIDER: none
+  notification:
+    port: 8807
+    kind: fastapi
+    database: true
+    worker: true
+  reporting:
+    port: 8808
+    kind: django
+    database: true
+    worker: true
+    celery: true
+    celeryDb: 14
+    env:
+      CONSUMER_BATCH_SIZE: "200"
+      RECONCILIATION_INTERVAL_SECONDS: "300"
+
+frontend:
+  enabled: true
+  replicas: 1
+  resources:
+    requests: { cpu: 20m, memory: 32Mi }
+    limits: { memory: 128Mi }
+
+# ------------------------------------------------------------------------------------------- bundled profile
+postgres:
+  image: postgres:16-alpine
+  storage: 10Gi
+  storageClass: ""
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { memory: 1536Mi }
+
+kafka:
+  image: apache/kafka:3.9.1
+  storage: 10Gi
+  storageClass: ""
+  resources:
+    requests: { cpu: 250m, memory: 768Mi }
+    limits: { memory: 1536Mi }
+
+# ----------------------------------------------------------------------------------------- operators profile
+cnpg:
+  instances: 3                 # one primary + 2 synchronous-capable replicas per service database
+  imageName: ghcr.io/cloudnative-pg/postgresql:16.6
+  storage: 10Gi
+  storageClass: ""
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+  parameters:
+    max_connections: "200"
+    shared_buffers: 128MB
+  monitoring: false            # PodMonitor (needs the Prometheus operator)
+  smartShutdownTimeout: 180
+  backup:
+    enabled: false             # Barman object store (S3-compatible)
+    destinationPath: ""        # s3://bucket/finflow
+    endpointURL: ""
+    secretName: ""             # keys: ACCESS_KEY_ID, ACCESS_SECRET_KEY
+    retentionPolicy: 14d
+    schedule: "0 0 2 * * *"    # daily at 02:00 (six fields, seconds first)
+
+strimzi:
+  # Strimzi 1.x serves only kafka.strimzi.io/v1 and Kafka 4.2–4.3 (KRaft and node pools are mandatory).
+  # Strimzi 1.x yalnızca kafka.strimzi.io/v1 ve Kafka 4.2–4.3 sunar (KRaft ve node pool zorunlu).
+  apiVersion: kafka.strimzi.io/v1
+  version: 4.3.2
+  replicas: 3                  # combined controller+broker KRaft nodes
+  storage: 20Gi
+  storageClass: ""
+  resources:
+    requests: { cpu: 250m, memory: 1Gi }
+    limits: { memory: 2Gi }
+  minInsyncReplicas: 2
+  topicReplicas: 3
+
+# ------------------------------------------------------------------------------------------------- shared
+redis:
+  image: redis:7-alpine
+  storage: 2Gi
+  storageClass: ""
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 320Mi }
+
+schemaRegistry:
+  enabled: true
+  image: ghcr.io/aiven-open/karapace:6.2.4
+  resources:
+    requests: { cpu: 50m, memory: 192Mi }
+    limits: { memory: 384Mi }
+
+jobs:
+  topics: true                 # bundled profile (Strimzi uses KafkaTopic resources instead)
+  schemaInit: true
+  seedStaff: true              # demo staff accounts (admin@finflow.local …) – disable for real deployments
+
+ingress:
+  enabled: false
+  className: nginx
+  host: finflow.local
+  tls:
+    enabled: false
+    secretName: finflow-tls
+  annotations: {}
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+  services: [gateway, payment, ledger, account]
+
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+
+networkPolicy:
+  enabled: true

@@ -533,6 +533,8 @@ ortam değişkenlerinden gizli bilgiler, Kubernetes NetworkPolicy'leri, root olm
 | Gerçek ağ hataları (Toxiproxy: DB gecikmesi/kesintisi, askıda kalan HTTP bağımlılığı, bağlantı sıfırlama) | önce `make chaos-up`, sonra `make chaos-network` |
 | Olay sözleşmeleri: anlık görüntüler güncel ve şema kaydında `HEAD` ile uyumlu | `make schemas-check` (`make schemas` yeniden üretir) |
 | Relay'ler yerine CDC (Debezium): başlat, doğrula, geri dön | `make cdc-up`, `make cdc-check`, `make cdc-down` |
+| Helm chart'ı: denetim + her profil Kubernetes ve CNPG/Strimzi şemalarına göre | `make helm-check` |
+| kind üzerinde üretim profili (CloudNativePG + Strimzi), ardından uçtan uca testler | `make k8s-kind`, `make k8s-kind-test`, `make k8s-kind-down` |
 | Yük testleri (Locust) | `make load-100`, `make load-500`, `make load-1000` |
 
 Kapsam: birim, entegrasyon, API, saga telafisi, outbox, yinelenen olaylar, idempotency, eşzamanlılık / çift harcama,
@@ -547,6 +549,7 @@ defter için Hypothesis özellik testleri, dolandırıcılık, yetkilendirme ve 
 | Uçtan uca değişmez kontrolleri (`make e2e`, dövizli dahil) | 39 / 39 |
 | Toxiproxy üzerinden ağ kaosu (`make chaos-network`, CI'da her gece) | 14 / 14 |
 | Debezium ile CDC yayını (`make cdc-check`) + CDC modunda e2e | 20 / 20 + 39 / 39 |
+| kind üzerinde Helm üretim profili: 8 CloudNativePG kümesi + Strimzi Kafka 4.3, üzerinden e2e | 39 / 39 |
 | Hata senaryoları (`scripts/run_simulations.py`) | 11 / 11 |
 | Yük testleri | bkz. [docs/benchmarks.md](docs/benchmarks.md) (100 kullanıcı: %0 hata, p95 16 ms) |
 | Ödeme hattı (3.000 transferlik patlama) | servis başına 1 worker ile saniyede 39,6 tamamlanan transfer → `make up-scaled` ile 66,4 (+%68) |
@@ -561,7 +564,9 @@ Performans rakamları yalnızca belgelenen donanımda gerçekten ölçüldüyse 
 libs/finflow-common   ortak kütüphane: para, olay sözleşmeleri, Kafka çalışma zamanı, outbox/inbox, yetki, gözlemlenebilirlik, kaos
 services/             gateway, identity, account, payment, orchestrator, ledger, fraud, notification, reporting
 frontend/             React paneli
-infra/                postgres başlangıcı, prometheus, grafana, otel collector, kubernetes (kustomize)
+infra/                postgres başlangıcı, prometheus, grafana, otel collector, toxiproxy, şema kaydı, kubernetes (kustomize)
+deploy/helm/finflow   Helm chart'ı: geliştirme profili, CloudNativePG + Strimzi üretim profili, kind değerleri
+contracts/schemas     her olayın JSON Schema anlık görüntüsü (şema kaydı)
 loadtest/             Locust senaryoları, izleyici, sonuçlar
 docs/                 api, olaylar, adr, hata kurtarma, performans, kurallar, gif'ler
 scripts/              seed, uçtan uca kontroller, hata senaryoları, k8s üreteci
@@ -574,7 +579,7 @@ scripts/              seed, uçtan uca kontroller, hata senaryoları, k8s ürete
 - [ ] mTLS servis ağı, Vault tabanlı gizli bilgiler, OIDC girişi
 - [x] Anlık görüntülü olay kaynaklı okuma modelleri; alternatif outbox aktarıcısı olarak CDC (Debezium) (ADR-0010)
 - [x] CI'da gerçek ağ hatalarıyla (Toxiproxy) kaos deneyleri
-- [ ] Helm şeması ve Strimzi / CloudNativePG üretim profili
+- [x] Helm şeması ve Strimzi / CloudNativePG üretim profili, servis başına ayrı PostgreSQL (ADR-0011)
 
 ## Katkı ve lisans
 Bkz. [CONTRIBUTING.md](CONTRIBUTING.md). [MIT Lisansı](LICENSE) ile yayınlanmıştır.

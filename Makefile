@@ -3,7 +3,7 @@ SHELL := /bin/bash
 PY := .venv/bin/python
 SERVICES := identity account payment orchestrator ledger fraud notification reporting gateway
 
-.PHONY: cdc-up cdc-check cdc-down schemas schemas-check chaos-up chaos-network up-scaled pipeline-bench load-prepare help up down logs ps seed venv test test-% lint fmt frontend-test k8s topics e2e load-100 load-500 load-1000 clean chaos-kafka-stop chaos-kafka-start
+.PHONY: helm-check k8s-kind k8s-kind-test k8s-kind-down cdc-up cdc-check cdc-down schemas schemas-check chaos-up chaos-network up-scaled pipeline-bench load-prepare help up down logs ps seed venv test test-% lint fmt frontend-test k8s topics e2e load-100 load-500 load-1000 clean chaos-kafka-stop chaos-kafka-start
 
 help: ## Show targets / Hedefleri göster
 	@grep -E '^[a-zA-Z0-9_%-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -47,6 +47,26 @@ fmt: ## Ruff format
 
 frontend-test: ## Frontend lint + tests + build
 	cd frontend && npm run lint && npm run test -- --run && npm run build
+
+HELM_IMAGE ?= alpine/helm:3.16.4
+KUBECONFORM = docker run --rm -i ghcr.io/yannh/kubeconform:latest-alpine -strict -summary -kubernetes-version 1.31.0 \
+	-schema-location default -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+
+helm-check: ## Lint the Helm chart and validate every profile (incl. CNPG/Strimzi CRDs) / Helm chart'ını doğrula
+	docker run --rm -v "$(CURDIR)/deploy/helm:/charts" -w /charts $(HELM_IMAGE) lint finflow
+	for v in values.yaml values-production.yaml values-kind.yaml; do \
+	  docker run --rm -v "$(CURDIR)/deploy/helm:/charts" -w /charts $(HELM_IMAGE) template finflow finflow -n finflow -f finflow/$$v \
+	  > .helm-render.yaml && $(KUBECONFORM) - < .helm-render.yaml && $(PY) scripts/check_k8s_names.py < .helm-render.yaml \
+	  || { rm -f .helm-render.yaml; exit 1; }; done; rm -f .helm-render.yaml
+
+k8s-kind: ## Production profile on a local kind cluster (CNPG + Strimzi) / Yerel kind kümesinde üretim profili
+	scripts/k8s_kind.sh up
+
+k8s-kind-test: ## End-to-end checks against the kind deployment / kind kurulumuna karşı uçtan uca testler
+	scripts/k8s_kind.sh test
+
+k8s-kind-down: ## Delete the kind cluster / kind kümesini sil
+	scripts/k8s_kind.sh down
 
 k8s: ## Regenerate Kubernetes manifests / Kubernetes manifestlerini üret
 	python3 scripts/generate_k8s.py

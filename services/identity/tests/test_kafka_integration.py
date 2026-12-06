@@ -41,6 +41,13 @@ def test_audit_event_round_trip_through_kafka():
             handle_audit_recorded(env, ctx)
 
     group = f"identity-service-it-{uuid.uuid4().hex[:8]}"
+    # Workers wait until their retry topic exists (kafka-init / Strimzi create it in real deployments).
+    # Worker'lar retry topic'i var olana kadar bekler.
+    from confluent_kafka.admin import AdminClient, NewTopic
+
+    admin = AdminClient({"bootstrap.servers": settings.KAFKA_BOOTSTRAP_SERVERS})
+    admin.create_topics([NewTopic(f"retry.{group}", num_partitions=1, replication_factor=1)])[
+        f"retry.{group}"].result(timeout=10)
     processor = MessageProcessor(service="identity-service", group_id=group, handlers={"audit.recorded": only_ours},
                                  producer=KafkaProducer(settings.KAFKA_BOOTSTRAP_SERVERS, client_id=group))
     runner = KafkaConsumerRunner(bootstrap_servers=settings.KAFKA_BOOTSTRAP_SERVERS, group_id=group,

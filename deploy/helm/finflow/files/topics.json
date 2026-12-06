@@ -1,0 +1,273 @@
+[
+  {
+    "name": "account.commands",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "account.created",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "account.status_changed",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "account.validated",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "account.validation_failed",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "audit.recorded",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "customer.registered",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "fraud.checked",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "fraud.commands",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "fraud.reviewed",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "funds.capture_failed",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "funds.captured",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "funds.credit_failed",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "funds.credited",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "funds.released",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "funds.reservation_failed",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "funds.reserved",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "ledger.commands",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "ledger.posted",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "ledger.posting_failed",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "notification.requested",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "notification.sent",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "payment.cancellation_requested",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "payment.cancelled",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "payment.commands",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "payment.completed",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "payment.failed",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "payment.rejected",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "payment.requested",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "payment.reversal_requested",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "payment.reversed",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "payment.status_changed",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "payment.validated",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "reconciliation.completed",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "saga.state_changed",
+    "partitions": 6,
+    "config": {}
+  },
+  {
+    "name": "retry.identity-service",
+    "partitions": 3,
+    "config": {}
+  },
+  {
+    "name": "dlq.identity-service",
+    "partitions": 3,
+    "config": {
+      "retention.ms": "1209600000"
+    }
+  },
+  {
+    "name": "retry.account-service",
+    "partitions": 3,
+    "config": {}
+  },
+  {
+    "name": "dlq.account-service",
+    "partitions": 3,
+    "config": {
+      "retention.ms": "1209600000"
+    }
+  },
+  {
+    "name": "retry.payment-service",
+    "partitions": 3,
+    "config": {}
+  },
+  {
+    "name": "dlq.payment-service",
+    "partitions": 3,
+    "config": {
+      "retention.ms": "1209600000"
+    }
+  },
+  {
+    "name": "retry.orchestrator-service",
+    "partitions": 3,
+    "config": {}
+  },
+  {
+    "name": "dlq.orchestrator-service",
+    "partitions": 3,
+    "config": {
+      "retention.ms": "1209600000"
+    }
+  },
+  {
+    "name": "retry.ledger-service",
+    "partitions": 3,
+    "config": {}
+  },
+  {
+    "name": "dlq.ledger-service",
+    "partitions": 3,
+    "config": {
+      "retention.ms": "1209600000"
+    }
+  },
+  {
+    "name": "retry.fraud-service",
+    "partitions": 3,
+    "config": {}
+  },
+  {
+    "name": "dlq.fraud-service",
+    "partitions": 3,
+    "config": {
+      "retention.ms": "1209600000"
+    }
+  },
+  {
+    "name": "retry.notification-service",
+    "partitions": 3,
+    "config": {}
+  },
+  {
+    "name": "dlq.notification-service",
+    "partitions": 3,
+    "config": {
+      "retention.ms": "1209600000"
+    }
+  },
+  {
+    "name": "retry.reporting-service",
+    "partitions": 3,
+    "config": {}
+  },
+  {
+    "name": "dlq.reporting-service",
+    "partitions": 3,
+    "config": {
+      "retention.ms": "1209600000"
+    }
+  }
+]

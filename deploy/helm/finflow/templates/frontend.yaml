@@ -1,0 +1,47 @@
+{{- if .Values.frontend.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  labels:
+    {{- include "finflow.labels" . | nindent 4 }}
+    app.kubernetes.io/name: frontend
+spec:
+  replicas: {{ .Values.frontend.replicas }}
+  selector:
+    matchLabels: { app.kubernetes.io/name: frontend }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: frontend, app.kubernetes.io/part-of: finflow }
+    spec:
+      {{- include "finflow.pullSecrets" . | nindent 6 }}
+      securityContext:
+        # nginx runs as the unprivileged "nginx" user on port 80. / nginx yetkisiz kullanıcıyla 80'de çalışır.
+        sysctls: [{ name: net.ipv4.ip_unprivileged_port_start, value: "0" }]
+      containers:
+        - name: frontend
+          image: {{ include "finflow.image" (dict "root" . "name" "frontend") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            # nginx's resolver ignores DNS search domains → fully qualified gateway name.
+            # nginx çözümleyicisi arama alanlarını yok sayar → tam nitelikli gateway adı.
+            - { name: GATEWAY_UPSTREAM, value: "http://gateway.{{ .Release.Namespace }}.svc.cluster.local:8800" }
+          ports: [{ name: http, containerPort: 80 }]
+          readinessProbe: { httpGet: { path: /healthz, port: 80 }, periodSeconds: 10 }
+          livenessProbe: { httpGet: { path: /healthz, port: 80 }, periodSeconds: 20 }
+          resources: {{- toYaml .Values.frontend.resources | nindent 12 }}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 101   # "nginx" in the nginx image (a numeric id lets the kubelet verify non-root)
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  labels: {{- include "finflow.labels" . | nindent 4 }}
+spec:
+  selector: { app.kubernetes.io/name: frontend }
+  ports: [{ name: http, port: 80, targetPort: 80 }]
+{{- end }}
