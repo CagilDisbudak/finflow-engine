@@ -96,6 +96,14 @@
           ],
           "title": "AccountStatus",
           "type": "string"
+        },
+        "tenant": {
+          "default": "finflow",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "title": "Tenant",
+          "type": "string"
         }
       },
       "required": [

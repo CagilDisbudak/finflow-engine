@@ -425,7 +425,9 @@
         "CREDITED": "Credited",
         "ADJUSTED": "Correction"
       }
-    }
+    },
+    "tenant": "Entity",
+    "tenantHint": "Legal entity of the group that keeps this account's books"
   },
   "accountType": {
     "CHECKING": "Checking",
@@ -724,7 +726,11 @@
     "totalCredits": "Credits",
     "difference": "Difference",
     "entryCount": "Entries: {{count}}",
-    "explainer": "Customer accounts are credit-normal liabilities (balance = credits − debits); SYSTEM:CASH accounts are debit-normal assets. Entries are never updated or deleted – reversals are new compensating entries."
+    "explainer": "Customer accounts are credit-normal liabilities (balance = credits − debits); SYSTEM:CASH accounts are debit-normal assets. Entries are never updated or deleted – reversals are new compensating entries.",
+    "shard": "Shard {{shard}}",
+    "shardHint": "Part of an inter-entity entry kept in another ledger shard",
+    "shards": "Ledger shards (one per group entity)",
+    "clearing": "Clearing {{a}} ↔ {{b}} ({{currency}})"
   },
   "fraud": {
     "title": "Fraud monitoring",

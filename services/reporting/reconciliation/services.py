@@ -326,11 +326,29 @@ class ReconciliationService:
                     expected=money_str(debits), actual=money_str(credits),
                     details={"difference": money_str(difference)},
                 ))
+        # Ledger shards (ADR-0015): every shard balanced on its own, inter-entity clearing mirrored.
+        # Defter parçaları: her parça kendi içinde dengeli, kişilikler arası takas aynalı.
+        for shard in data.get("shards") or []:
+            if not shard.get("balanced"):
+                findings.append(Finding(
+                    "trial_balance", CRITICAL, "ledger_shard", str(shard.get("shard")),
+                    f"Ledger shard {shard.get('shard')} is not balanced on its own (INV-1 per shard)",
+                    expected="balanced", actual="unbalanced"))
+        for pair in data.get("intershard") or []:
+            if not pair.get("mirrored"):
+                a, b, currency = pair.get("shard"), pair.get("peer"), pair.get("currency")
+                findings.append(Finding(
+                    "trial_balance", CRITICAL, "intershard_clearing", f"{a}-{b}:{currency}",
+                    f"Inter-entity clearing {a}↔{b} in {currency} does not mirror: {pair.get('balance')} vs "
+                    f"{pair.get('peer_balance')} – an entry was posted in one shard only",
+                    expected="balance + peer_balance = 0",
+                    actual=f"{pair.get('balance')} + {pair.get('peer_balance')}", details=pair))
         if data.get("all_balanced") is False and not findings:
             findings.append(Finding("trial_balance", CRITICAL, "ledger", "trial-balance",
                                     "Ledger reports an unbalanced trial balance (INV-2)",
                                     expected="all_balanced=true", actual="all_balanced=false"))
-        details = {"currencies": rows, "entry_count": data.get("entry_count"), "all_balanced": not findings}
+        details = {"currencies": rows, "entry_count": data.get("entry_count"), "all_balanced": not findings,
+                   "shards": data.get("shards") or [], "intershard": data.get("intershard") or []}
         return CheckResult.from_findings(findings, details)
 
     # ----------------------------------------------------------------------------------------------

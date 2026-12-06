@@ -3,7 +3,7 @@ SHELL := /bin/bash
 PY := .venv/bin/python
 SERVICES := identity account payment orchestrator ledger fraud notification reporting gateway
 
-.PHONY: vault-up vault-check vault-rotate vault-down sso-check helm-check k8s-kind k8s-kind-test k8s-kind-mesh k8s-kind-mtls k8s-kind-down cdc-up cdc-check cdc-down schemas schemas-check chaos-up chaos-network up-scaled pipeline-bench load-prepare help up down logs ps seed venv test test-% lint fmt frontend-test k8s topics e2e load-100 load-500 load-1000 clean chaos-kafka-stop chaos-kafka-start
+.PHONY: shard-check vault-up vault-check vault-rotate vault-down sso-check helm-check k8s-kind k8s-kind-test k8s-kind-mesh k8s-kind-mtls k8s-kind-down cdc-up cdc-check cdc-down schemas schemas-check chaos-up chaos-network up-scaled pipeline-bench load-prepare help up down logs ps seed venv test test-% lint fmt frontend-test k8s topics e2e load-100 load-500 load-1000 clean chaos-kafka-stop chaos-kafka-start
 
 help: ## Show targets / Hedefleri göster
 	@grep -E '^[a-zA-Z0-9_%-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -122,6 +122,9 @@ chaos-up: ## Start the stack behind Toxiproxy / Sistemi Toxiproxy arkasında ba�
 
 chaos-network: ## Run the Toxiproxy network-fault scenarios / Ağ hatası senaryolarını çalıştır
 	$(PY) scripts/network_chaos.py
+
+shard-check: ## Tenant shards: acme account, inter-entity transfer, reversal, reconciliation / Defter parçaları
+	$(PY) scripts/shard_check.py
 
 cdc-up: ## Debezium publishes the outboxes instead of the relays / Outbox'ları relay yerine Debezium yayımlar
 	docker compose -f docker-compose.yml -f docker-compose.cdc.yml up -d --build

@@ -62,4 +62,38 @@ spec:
   {{- end }}
 {{- end }}
 {{- end }}
+{{- range $i := untilStep 1 (int .Values.ledger.shards) 1 }}
+---
+# Extra ledger shard (ADR-0015): its own cluster, same owner role name. / Ek defter parçası: kendi kümesi.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: finflow-ledger-s{{ $i }}-db
+  labels:
+    {{- include "finflow.labels" $ | nindent 4 }}
+    finflow/service: ledger
+    finflow/ledger-shard: {{ $i | quote }}
+spec:
+  instances: {{ $.Values.cnpg.instances }}
+  imageName: {{ $.Values.cnpg.imageName }}
+  primaryUpdateStrategy: unsupervised
+  smartShutdownTimeout: {{ $.Values.cnpg.smartShutdownTimeout }}
+  bootstrap:
+    initdb:
+      database: finflow_ledger_s{{ $i }}
+      owner: ledger_svc
+  postgresql:
+    parameters: {{- toYaml $.Values.cnpg.parameters | nindent 6 }}
+  storage:
+    size: {{ $.Values.cnpg.storage }}
+    {{- with $.Values.cnpg.storageClass }}
+    storageClass: {{ . }}
+    {{- end }}
+  resources: {{- toYaml $.Values.cnpg.resources | nindent 4 }}
+  affinity:
+    enablePodAntiAffinity: true
+    topologyKey: kubernetes.io/hostname
+  monitoring:
+    enablePodMonitor: {{ $.Values.cnpg.monitoring }}
+{{- end }}
 {{- end }}

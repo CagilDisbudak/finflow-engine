@@ -35,6 +35,7 @@ from ledger_service.db import messaging
 from ledger_service.domain.posting import EntrySpec, LineSpec
 from ledger_service.models import FxRevaluationRun, LedgerAccount
 from ledger_service.services.posting import PostingResult, post_entry
+from ledger_service.shards import registry
 
 log = get_logger(__name__)
 REVALUATION_LOCK_KEY = 7_428_190_355_001  # arbitrary, stable / sabit kilit anahtarı
@@ -45,11 +46,23 @@ def _balance(session: Session, ref: str) -> Decimal:
     return Decimal(value or 0)
 
 
+def _group_balance(session: Session, ref: str) -> Decimal:
+    """A system account's balance summed over every ledger shard: FX positions are revalued for the whole group
+    and booked in shard 0 (ADR-0015). / Sistem hesabının tüm parçalardaki toplamı; değerleme grup için yapılır."""
+    total = _balance(session, ref)
+    reg = registry()
+    for shard in reg.ids:
+        if shard:
+            with reg.factory(shard)() as other:
+                total += _balance(other, ref)
+    return total
+
+
 def positions(session: Session, rates: Mapping[str, Decimal]) -> dict[str, dict[str, str]]:
     """``{currency: {balance, base_value}}`` of every FX position account. / Döviz pozisyonları ve USD değerleri."""
     out: dict[str, dict[str, str]] = {}
     for currency in sorted(rates):
-        balance = _balance(session, fx_position_ref(currency))
+        balance = _group_balance(session, fx_position_ref(currency))
         out[currency] = {"balance": format_amount(balance, currency),
                          "base_value": format_amount(base_value(balance, currency, rates), BASE_CURRENCY)}
     return out

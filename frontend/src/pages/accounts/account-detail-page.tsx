@@ -341,6 +341,7 @@ export default function AccountDetailPage() {
               { label: t('accounts.id'), value: <IdText value={account.id} short={false} /> },
               { label: t('accounts.type'), value: t(`accountType.${account.account_type}`) },
               { label: t('common.currency'), value: `${account.currency} – ${t(`currencies.${account.currency}`)}` },
+              { label: t('accounts.tenant'), value: account.tenant, hidden: !account.tenant },
               { label: t('accounts.customer'), value: <IdText value={account.customer_id} />, hidden: isOwner },
               { label: t('common.createdAt'), value: formatDateTime(account.created_at, i18n.language) },
               { label: t('common.updatedAt'), value: formatDateTime(account.updated_at, i18n.language) },

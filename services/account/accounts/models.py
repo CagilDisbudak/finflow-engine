@@ -51,6 +51,8 @@ class Account(models.Model):
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.ACTIVE)
     nickname = models.CharField(max_length=64, blank=True, default="")
     holder_initials = models.CharField(max_length=12, blank=True, default="")
+    #: Legal entity of the banking group that keeps the books (ADR-0015). / Defteri tutan grup şirketi.
+    tenant = models.CharField(max_length=32, default="finflow", db_index=True)
     version = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

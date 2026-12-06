@@ -39,6 +39,11 @@ strimzi:
   topicReplicas: 3
   minInsyncReplicas: 2
 
+tenants: "finflow,acme"
+ledger:
+  shards: 2
+  tenantShards: "acme=1"
+
 jobs:
   seedStaff: false
 

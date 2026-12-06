@@ -25,6 +25,11 @@ class Settings(ServiceSettings):
     payment_service_url: str = "http://localhost:8803"
     #: Periodic FX revaluation (seconds, 0 = only on demand). / Periyodik kur değerlemesi (0 = yalnızca istekle).
     fx_revaluation_interval_seconds: int = 900
+    #: Extra ledger shards, "1=<db url>,2=<db url>"; shard 0 is DATABASE_URL (ADR-0015).
+    #: Ek defter parçaları; parça 0 DATABASE_URL'dir.
+    ledger_shards: str = ""
+    #: Tenant → shard, "acme=1,globex=1"; unlisted tenants live in shard 0. / Kiracı → parça.
+    tenant_shards: str = ""
 
 
 @lru_cache(maxsize=1)

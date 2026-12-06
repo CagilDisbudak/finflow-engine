@@ -102,12 +102,21 @@ def _db_url(service: str, password: str, host: str) -> str:
     return f"{scheme}://{service}_svc:{password}@{host}:5432/finflow_{service}"
 
 
+def _with_shards(service: str, data: dict[str, str], password: str, host: str) -> dict[str, str]:
+    """The ledger's extra shard uses the same role (ADR-0015). / Defterin ek parçası aynı rolü kullanır."""
+    if service == "ledger":
+        data["LEDGER_SHARDS"] = "1=" + _db_url(service, password, host).replace("/finflow_ledger", "/finflow_ledger_s1")
+    return data
+
+
 def _seed_from_env(service: str, internal_token: str) -> dict[str, str]:
     """First secrets = the values the stack already runs with (passwords created by the Postgres init script)."""
     data = {"INTERNAL_API_TOKEN": internal_token}
     if service in DATABASE_SERVICES:
         password = os.getenv(f"{service.upper()}_DB_PASSWORD", f"{service}-local-pw")
-        data["DATABASE_URL"] = _db_url(service, password, os.getenv("CDC_PG_HOST", "postgres"))
+        host = os.getenv("CDC_PG_HOST", "postgres")
+        data["DATABASE_URL"] = _db_url(service, password, host)
+        _with_shards(service, data, password, host)
     if service in DJANGO:
         data["DJANGO_SECRET_KEY"] = os.getenv(f"{service.upper()}_SECRET_KEY", secrets.token_urlsafe(48))
     return data
@@ -152,6 +161,7 @@ def rotate(vault: Vault, *, restore: bool = False) -> dict[str, Any]:
                 conn.execute(sql.SQL("ALTER ROLE {} PASSWORD {}").format(sql.Identifier(f"{service}_svc"),
                                                                         sql.Literal(password)))
                 data["DATABASE_URL"] = _db_url(service, password, host)
+                _with_shards(service, data, password, host)
                 rotated.append(service)
             vault.write(f"finflow/{service}", data)
     return {"database_roles": rotated, "internal_token": "restored" if restore else "rotated"}

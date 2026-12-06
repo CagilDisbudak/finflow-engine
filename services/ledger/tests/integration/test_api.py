@@ -116,7 +116,8 @@ def test_staff_entry_shape_and_filters(client, scenario, ledger, session_factory
     original, reversal = items
     assert original["reversed_by_entry_id"] == str(rev.entry_id) and reversal["reverses_entry_id"] == original["id"]
     assert set(original) == {"id", "reference", "entry_type", "payment_id", "currency", "description",
-                             "reverses_entry_id", "reversed_by_entry_id", "correlation_id", "posted_at", "lines"}
+                             "reverses_entry_id", "reversed_by_entry_id", "correlation_id", "posted_at", "lines",
+                             "shard"}
     assert set(original["lines"][0]) == {"line_no", "account_ref", "ledger_account_id", "direction", "amount",
                                          "currency", "balance_after"}
 

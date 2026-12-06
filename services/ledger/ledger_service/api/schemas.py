@@ -42,6 +42,8 @@ class EntryOut(BaseModel):
     correlation_id: str | None
     posted_at: datetime
     lines: list[LineOut]
+    #: Ledger shard holding this part of the entry (ADR-0015). / Kaydın bu parçasını tutan defter parçası.
+    shard: int = 0
 
 
 class LedgerAccountOut(BaseModel):
@@ -76,11 +78,32 @@ class TrialBalanceCurrency(BaseModel):
     balanced: bool
 
 
+class ShardTrialBalance(BaseModel):
+    shard: int
+    balanced: bool
+    entry_count: int
+
+
+class IntershardClearing(BaseModel):
+    """Clearing between two shards in one currency: the two balances must mirror (sum to zero).
+
+    İki parça arasındaki takas: iki bakiye birbirini aynalamalı (toplam sıfır)."""
+
+    shard: int
+    peer: int
+    currency: str
+    balance: Amount
+    peer_balance: Amount
+    mirrored: bool
+
+
 class TrialBalanceOut(BaseModel):
     currencies: list[TrialBalanceCurrency]
     all_balanced: bool
     entry_count: int
     generated_at: datetime
+    shards: list[ShardTrialBalance] = []
+    intershard: list[IntershardClearing] = []
 
 
 class BalanceItem(BaseModel):

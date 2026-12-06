@@ -149,6 +149,7 @@ services:
       VAULT_TOKEN_FILE: /vault-tokens/ledger.token
       VAULT_SECRET_PATH: finflow/ledger
       DATABASE_URL: ""
+      LEDGER_SHARDS: ""
     volumes: [vault-tokens:/vault-tokens:ro]
     depends_on:
       vault-init: { condition: service_completed_successfully }
@@ -158,6 +159,7 @@ services:
       VAULT_TOKEN_FILE: /vault-tokens/ledger.token
       VAULT_SECRET_PATH: finflow/ledger
       DATABASE_URL: ""
+      LEDGER_SHARDS: ""
     volumes: [vault-tokens:/vault-tokens:ro]
     depends_on:
       vault-init: { condition: service_completed_successfully }

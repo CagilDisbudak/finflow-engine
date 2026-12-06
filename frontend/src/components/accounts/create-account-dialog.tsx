@@ -1,6 +1,6 @@
 /** Open a new account or wallet (POST /accounts, CUSTOMER). / Yeni hesap veya cüzdan açma. */
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
@@ -20,6 +20,7 @@ const schema = z.object({
   account_type: z.enum(ACCOUNT_TYPES),
   currency: z.enum(CURRENCIES),
   nickname: z.string().trim().max(50, 'validation.tooLong'),
+  tenant: z.string().optional(),
 })
 type FormValues = z.infer<typeof schema>
 
@@ -29,8 +30,11 @@ export function CreateAccountDialog({ fixedType, triggerLabel }: { fixedType?: A
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { account_type: fixedType ?? 'CHECKING', currency: 'USD', nickname: '' } })
+  // Shown only when the group has more than one entity (ADR-0015). / Grupta birden çok şirket varsa gösterilir.
+  const tenants = useQuery({ queryKey: ['accounts', 'tenants'], queryFn: accountsApi.tenants, enabled: open, staleTime: 300_000 })
   const mutation = useMutation({
-    mutationFn: (v: FormValues) => accountsApi.create({ account_type: v.account_type, currency: v.currency, nickname: v.nickname || undefined }),
+    mutationFn: (v: FormValues) =>
+      accountsApi.create({ account_type: v.account_type, currency: v.currency, nickname: v.nickname || undefined, tenant: v.tenant || undefined }),
     onSuccess: (account) => {
       toastSuccess(t('accounts.created'), account.account_number)
       void qc.invalidateQueries({ queryKey: ['accounts'] })
@@ -95,6 +99,28 @@ export function CreateAccountDialog({ fixedType, triggerLabel }: { fixedType?: A
               )}
             />
           </FormField>
+          {tenants.data && tenants.data.items.length > 1 ? (
+            <FormField id="tenant" label={t('accounts.tenant')} hint={t('accounts.tenantHint')}>
+              <Controller
+                control={form.control}
+                name="tenant"
+                render={({ field }) => (
+                  <Select value={field.value ?? tenants.data.default} onValueChange={field.onChange}>
+                    <SelectTrigger id="tenant" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {tenants.data.items.map((tn) => (
+                        <SelectItem key={tn} value={tn}>
+                          {tn}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            </FormField>
+          ) : null}
           <FormField id="nickname" label={t('accounts.nickname')} error={nicknameError && t(nicknameError)}>
             <Input id="nickname" maxLength={50} {...form.register('nickname')} />
           </FormField>

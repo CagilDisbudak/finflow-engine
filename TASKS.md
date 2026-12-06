@@ -96,9 +96,16 @@ Açıklama: `[x]` tamamlandı ve test edildi · `[~]` uygulandı, kısmen doğru
       kind + Linkerd edge-26.12.1: 22 meshed pods, proxy metrics show tls="true" with per-service client ids,
       e2e through the mesh (ADR-0014) / Linkerd ile mTLS
 
+- [x] Per-tenant ledger shards: accounts belong to a legal entity (`tenant`, `TENANTS`, `/accounts/tenants`),
+      ledger accounts live in their tenant's shard (`LEDGER_SHARDS`, `TENANT_SHARDS`, directory in shard 0),
+      inter-entity entries split per currency group with mirrored `SYSTEM:INTERSHARD` clearing, ordered multi-shard
+      commit + idempotent replay, merged reads, per-shard trial balance, reconciliation checks, Helm (one CNPG
+      cluster per extra shard), UI shard badge + tenant select; `make shard-check` 12/12, e2e 39/39 (ADR-0015) /
+      kiracı bazlı defter parçaları
+
 ## Phase 10 – Documentation & GitHub / Dokümantasyon ve GitHub
 - [x] README (EN) + README.tr.md, diagrams, demo walkthrough, screenshots
-- [x] ADRs 0001–0014 (EN + TR)
+- [x] ADRs 0001–0015 (EN + TR)
 - [x] CONTRIBUTING, SECURITY, LICENSE (MIT), roadmap
 - [x] GitHub Actions CI, Makefile, `.env.example`, Kubernetes manifests (Kustomize, generated)
 
@@ -133,3 +140,5 @@ Açıklama: `[x]` tamamlandı ve test edildi · `[~]` uygulandı, kısmen doğru
 | 2026-12-06 | Helm chart with `bundled` (compose-like) and `operators` profiles; production = one CloudNativePG cluster per service (own server, connection budget, WAL, failover, backups) + Strimzi KRaft Kafka RF 3 / min ISR 2. KafkaTopic resources are generated from the event catalog (drift-tested). Strimzi 1.x forces kafka.strimzi.io/v1 and Kafka 4.x in that profile. |
 | 2026-12-06 | Consumers subscribe only after all their topics exist (`consumer_waiting_for_topics`, give up after 10 min → loop restart): on kind four workers that started before Strimzi created the topics never joined their groups until restarted. KafkaTopic resource names replace `_` with `-` (RFC 1123), real name in `spec.topicName`. |
 | 2026-12-06 | Vault secrets are loaded by the entrypoints (shell export), not by the applications: no code change per framework, and `docker inspect` shows blank values. Rotation = ALTER ROLE + Vault write + recreate; dev-mode Vault only for the demo. |
+| 2026-12-06 | Tenants = legal entities of the group, not customers: an entity's books form a complete ledger, so the shard boundary matches the accounting boundary and only inter-entity transfers cross shards. Shard 0 keeps outbox/inbox, FX runs and the directory. |
+| 2026-12-06 | No 2PC across ledger shards: deterministic split + `UNIQUE(reference)` per shard + ordered commit (secondaries first, shard 0 with inbox and reply last) → redelivery completes a half-committed entry; reconciliation flags unbalanced shards and unmirrored clearing. Kafka keys stay `payment_id` (no tenant partitioning: hot partitions, split payment ordering). |

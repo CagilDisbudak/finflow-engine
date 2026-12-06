@@ -90,6 +90,25 @@ function TrialBalancePanel() {
                   </TableBody>
                 </Table>
               )}
+              {tb.shards && tb.shards.length > 1 ? (
+                <div className="space-y-2 rounded-md border p-3" data-testid="ledger-shards">
+                  <p className="text-sm font-medium">{t('ledger.shards')}</p>
+                  <ul className="flex flex-wrap gap-2 text-xs">
+                    {tb.shards.map((s) => (
+                      <li key={s.shard} className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5">
+                        {s.balanced ? <CheckCircle2 className="size-3 text-emerald-600" aria-hidden /> : <XCircle className="size-3 text-red-600" aria-hidden />}
+                        {t('ledger.shard', { shard: s.shard })} · {t('ledger.entryCount', { count: s.entry_count })}
+                      </li>
+                    ))}
+                  </ul>
+                  {(tb.intershard ?? []).map((p) => (
+                    <p key={`${p.shard}-${p.peer}-${p.currency}`} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      {p.mirrored ? <CheckCircle2 className="size-3 text-emerald-600" aria-hidden /> : <XCircle className="size-3 text-red-600" aria-hidden />}
+                      {t('ledger.clearing', { a: p.shard, b: p.peer, currency: p.currency })}: <MoneyText amount={p.balance} currency={p.currency} signed /> / <MoneyText amount={p.peer_balance} currency={p.currency} signed />
+                    </p>
+                  ))}
+                </div>
+              ) : null}
               <p className="text-xs text-muted-foreground">
                 {t('ledger.entryCount', { count: tb.entry_count })} · {formatDateTime(tb.generated_at, i18n.language, true)}
               </p>
@@ -236,6 +255,7 @@ export default function LedgerPage() {
                                 {e.reference}
                                 {e.reverses_entry_id ? <span className="ml-1.5 rounded bg-amber-500/15 px-1 text-[10px] text-amber-700 dark:text-amber-400">{t('ledger.reversal')}</span> : null}
                                 {e.reversed_by_entry_id ? <span className="ml-1.5 rounded bg-muted px-1 text-[10px]">{t('ledger.reversed')}</span> : null}
+                                {e.shard ? <span className="ml-1.5 rounded bg-sky-500/15 px-1 text-[10px] text-sky-700 dark:text-sky-400" title={t('ledger.shardHint')}>{t('ledger.shard', { shard: e.shard })}</span> : null}
                               </TableCell>
                               <TableCell className="text-xs">{t(`entryType.${e.entry_type}`, { defaultValue: e.entry_type })}</TableCell>
                               <TableCell className="max-w-[240px] truncate text-sm">{e.description || '—'}</TableCell>

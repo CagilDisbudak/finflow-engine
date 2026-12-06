@@ -28,6 +28,9 @@ data:
     create {{ $name }} "${{ upper $name }}_DB_PASSWORD"
     {{- end }}
     {{- end }}
+    {{- range $i := untilStep 1 (int .Values.ledger.shards) 1 }}
+    psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres -c "CREATE DATABASE finflow_ledger_s{{ $i }} OWNER ledger_svc"
+    {{- end }}
 ---
 apiVersion: apps/v1
 kind: StatefulSet

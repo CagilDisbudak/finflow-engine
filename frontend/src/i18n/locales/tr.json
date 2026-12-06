@@ -425,7 +425,9 @@
         "CREDITED": "Alacak",
         "ADJUSTED": "Düzeltme"
       }
-    }
+    },
+    "tenant": "Şirket",
+    "tenantHint": "Bu hesabın defterini tutan grup şirketi"
   },
   "accountType": {
     "CHECKING": "Vadesiz",
@@ -724,7 +726,11 @@
     "totalCredits": "Alacak",
     "difference": "Fark",
     "entryCount": "Kayıtlar: {{count}}",
-    "explainer": "Müşteri hesapları alacak bakiyeli yükümlülüklerdir (bakiye = alacak − borç); SYSTEM:CASH hesapları borç bakiyeli varlıklardır. Kayıtlar asla güncellenmez veya silinmez – ters kayıtlar yeni telafi kayıtlarıdır."
+    "explainer": "Müşteri hesapları alacak bakiyeli yükümlülüklerdir (bakiye = alacak − borç); SYSTEM:CASH hesapları borç bakiyeli varlıklardır. Kayıtlar asla güncellenmez veya silinmez – ters kayıtlar yeni telafi kayıtlarıdır.",
+    "shard": "Parça {{shard}}",
+    "shardHint": "Kişilikler arası kaydın başka bir defter parçasındaki kısmı",
+    "shards": "Defter parçaları (grup şirketi başına bir)",
+    "clearing": "Takas {{a}} ↔ {{b}} ({{currency}})"
   },
   "fraud": {
     "title": "Dolandırıcılık izleme",

@@ -13,9 +13,21 @@ fi
 role="${1:-api}"
 cd /app
 
+# Shard 0 is DATABASE_URL; every extra shard in LEDGER_SHARDS gets the same schema (ADR-0015).
+# Parça 0 DATABASE_URL'dir; LEDGER_SHARDS içindeki her ek parça aynı şemayı alır.
+migrate_all() {
+  alembic upgrade head
+  echo "${LEDGER_SHARDS:-}" | tr ',' '\n' | while IFS='=' read -r shard url; do
+    if [ -n "${url:-}" ]; then
+      echo "migrating ledger shard $shard"
+      DATABASE_URL="$url" alembic upgrade head
+    fi
+  done
+}
+
 case "$role" in
   api)
-    alembic upgrade head
+    migrate_all
     exec uvicorn ledger_service.main:app \
       --host 0.0.0.0 \
       --port "${PORT:-8805}" \
@@ -26,7 +38,7 @@ case "$role" in
     exec python -m ledger_service.worker
     ;;
   migrate)
-    exec alembic upgrade head
+    migrate_all
     ;;
   *)
     echo "unknown role: $role (expected api | worker | migrate)" >&2

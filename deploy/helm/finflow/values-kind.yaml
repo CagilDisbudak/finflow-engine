@@ -47,3 +47,8 @@ schemaRegistry:
   resources:
     requests: { cpu: 20m, memory: 128Mi }
     limits: { memory: 320Mi }
+
+tenants: "finflow,acme"
+ledger:
+  shards: 2
+  tenantShards: "acme=1"

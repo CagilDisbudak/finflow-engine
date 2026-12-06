@@ -182,6 +182,9 @@ class AccountCreated(Payload):
     overdraft_limit: MoneyAmount = Field(default=Decimal("0"))
     status: AccountStatus = AccountStatus.ACTIVE
     created_at: datetime
+    # Legal entity of the banking group that keeps the account's books (ADR-0015); older events → "finflow".
+    # Hesabın defterini tutan grup şirketi (ADR-0015); eski olaylar → "finflow".
+    tenant: str = Field(default="finflow", min_length=1, max_length=32, pattern=r"^[a-z][a-z0-9-]*$")
 
 
 class AccountStatusChanged(Payload):

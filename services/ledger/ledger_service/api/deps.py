@@ -9,10 +9,12 @@ from finflow_common.auth.principal import STAFF_ROLES
 from finflow_common.auth.tokens import TokenVerifier
 from finflow_common.events.schemas import Role
 from finflow_common.fastapi_support import internal_token_dependency, principal_dependency, require_roles
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from ledger_service import db
 from ledger_service.config import get_settings
+from ledger_service.shards import registry
 
 
 @lru_cache(maxsize=1)
@@ -42,6 +44,28 @@ def get_session() -> Iterator[Session]:
             yield session
         finally:
             session.rollback()
+
+
+def get_shard_sessions() -> Iterator[dict[int, Session]]:
+    """One read-only session per ledger shard (ADR-0015). / Parça başına bir salt okunur oturum."""
+    with registry().read_sessions() as sessions:
+        try:
+            yield sessions
+        finally:
+            for session in sessions.values():
+                session.rollback()
+
+
+def get_snapshot_shard_sessions() -> Iterator[dict[int, Session]]:
+    """``REPEATABLE READ`` per shard (each shard is consistent in itself). / Parça başına anlık görüntü."""
+    with registry().read_sessions() as sessions:
+        for session in sessions.values():
+            session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
+        try:
+            yield sessions
+        finally:
+            for session in sessions.values():
+                session.rollback()
 
 
 def get_snapshot_session() -> Iterator[Session]:

@@ -86,6 +86,26 @@ env:
   - name: DATABASE_URL
     value: "{{ if eq $svc.kind "fastapi" }}postgresql+psycopg{{ else }}postgresql{{ end }}://$(DB_USER):$(DB_PASSWORD)@{{ include "finflow.dbHost" (dict "root" $root "name" $name) }}:5432/finflow_{{ $name }}"
 {{- end }}
+{{- if eq $name "account" }}
+  - { name: TENANTS, value: {{ $root.Values.tenants | quote }} }
+{{- end }}
+{{- if and (eq $name "ledger") (gt (int $root.Values.ledger.shards) 1) }}
+{{- $parts := list }}
+{{- range $i := untilStep 1 (int $root.Values.ledger.shards) 1 }}
+{{- if eq $root.Values.profile "operators" }}
+  - name: LS{{ $i }}_USER
+    valueFrom: { secretKeyRef: { name: finflow-ledger-s{{ $i }}-db-app, key: username } }
+  - name: LS{{ $i }}_PASSWORD
+    valueFrom: { secretKeyRef: { name: finflow-ledger-s{{ $i }}-db-app, key: password } }
+{{- $parts = append $parts (printf "%d=postgresql+psycopg://$(LS%d_USER):$(LS%d_PASSWORD)@finflow-ledger-s%d-db-rw:5432/finflow_ledger_s%d" $i $i $i $i $i) }}
+{{- else }}
+{{- $parts = append $parts (printf "%d=postgresql+psycopg://$(DB_USER):$(DB_PASSWORD)@postgres:5432/finflow_ledger_s%d" $i $i) }}
+{{- end }}
+{{- end }}
+  # Extra ledger shards (ADR-0015). / Ek defter parçaları.
+  - { name: LEDGER_SHARDS, value: {{ join "," $parts | quote }} }
+  - { name: TENANT_SHARDS, value: {{ $root.Values.ledger.tenantShards | quote }} }
+{{- end }}
 {{- range $k, $v := $svc.env }}
   - { name: {{ $k }}, value: {{ $v | quote }} }
 {{- end }}

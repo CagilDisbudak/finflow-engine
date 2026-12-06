@@ -1223,6 +1223,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 | `overdraft_limit` | number | string | no |
 | `status` | AccountStatus | no |
 | `created_at` | string (date-time) | yes |
+| `tenant` | string | no |
 
 <details><summary>JSON Schema</summary>
 
@@ -1289,6 +1290,14 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
     "created_at": {
       "format": "date-time",
       "title": "Created At",
+      "type": "string"
+    },
+    "tenant": {
+      "default": "finflow",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "title": "Tenant",
       "type": "string"
     }
   },

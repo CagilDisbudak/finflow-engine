@@ -94,6 +94,13 @@ class AccountViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
         return Response(AccountSerializer(account).data, status=status.HTTP_201_CREATED)
 
     @extend_schema(responses=BalanceSerializer)
+    @action(detail=False, methods=["get"], filter_backends=[], pagination_class=None)
+    def tenants(self, request: Request) -> Response:
+        """Legal entities accounts can be opened in (ADR-0015). / Hesap açılabilecek grup şirketleri."""
+        from django.conf import settings
+
+        return Response({"items": settings.TENANTS, "default": settings.TENANTS[0]})
+
     @action(detail=True, methods=["get"], filter_backends=[], pagination_class=None)
     def balance(self, request: Request, pk: str | None = None) -> Response:
         account = self.get_object()

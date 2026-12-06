@@ -404,3 +404,18 @@ def test_unrelated_integrity_errors_are_not_swallowed_by_number_retry(monkeypatc
     monkeypatch.setattr(Account.objects, "create", broken_create)
     with pytest.raises(IntegrityError):
         lifecycle._insert_account(customer_id=uuid.uuid4(), account_type="CHECKING", currency="USD")
+
+
+# ------------------------------------------------------------------------------------------- tenants
+def test_accounts_open_in_an_allowed_tenant(client_for, settings) -> None:  # noqa: ANN001
+    """Legal entities of the group (ADR-0015): default first tenant, only listed tenants, carried in the event.
+    Grup şirketleri: varsayılan ilk kiracı, yalnızca listelenenler, olayda taşınır."""
+    settings.TENANTS = ["finflow", "acme"]
+    client = client_for(uuid.uuid4(), Role.CUSTOMER)
+    assert client.get(f"{BASE}/tenants").json() == {"items": ["finflow", "acme"], "default": "finflow"}
+    default = client.post(BASE, {"currency": "USD"}, format="json")
+    acme = client.post(BASE, {"currency": "USD", "tenant": "acme"}, format="json")
+    assert (default.json()["tenant"], acme.json()["tenant"]) == ("finflow", "acme")
+    assert sorted(e.payload["tenant"] for e in outbox_envelopes("account.created")) == ["acme", "finflow"]
+    bad = client.post(BASE, {"currency": "USD", "tenant": "nobody"}, format="json")
+    assert bad.status_code == 400

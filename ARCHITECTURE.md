@@ -104,6 +104,7 @@ a time (transaction-scoped advisory lock) so per-key order is preserved.
 | INV-11 | Every `COMPLETED` payment references a posted ledger entry | Orchestrator only completes after `ledger.posted`; reconciliation verifies |
 | INV-12 | Ledger balance of a non-negative ledger account never < 0 | Row lock + check in posting transaction |
 | INV-13 | Σ refunds of a payment ≤ original amount | Row lock on original payment |
+| INV-14 | With ledger shards: every shard balances on its own, and clearing `SYSTEM:INTERSHARD:<peer>:<CUR>` of a shard pair mirrors (sum 0) | Deterministic split + per-shard INV-1 trigger; reconciliation (`ledger_shard`, `intershard_clearing`) – ADR-0015 |
 
 ## 5. Payment lifecycle
 
@@ -308,6 +309,7 @@ compatibility; reviewed snapshots live in `contracts/schemas/` and CI rejects in
 | Operation | Consistency | Mechanism |
 |---|---|---|
 | Ledger posting (all lines) | Strong, atomic | Single ledger DB transaction, row locks on ledger accounts ordered by id |
+| Inter-entity posting across ledger shards | Atomic per shard, convergent across shards | All parts locked first (shards ascending, 0 last), secondaries commit, shard 0 commits with inbox + reply; redelivery replays idempotently; reconciliation (ADR-0015) |
 | Reservation / capture / release | Strong, atomic | Single account DB transaction, `SELECT … FOR UPDATE` ordered by id |
 | Payment creation + idempotency + outbox | Strong, atomic | Single payment DB transaction |
 | Saga state + next command | Strong, atomic | Single orchestrator DB transaction |
@@ -345,6 +347,7 @@ erDiagram
 * `journal_lines(id bigserial, entry_id fk idx, ledger_account_id fk idx, direction DEBIT|CREDIT, amount numeric check >0, currency, line_no)`
 * Triggers: `forbid_mutation()` on both journal tables; `DEFERRABLE INITIALLY DEFERRED` constraint trigger `check_entry_balanced()`.
 * Balance convention: `CREDIT`-normal (customer liability) balance = credits − debits; `DEBIT`-normal (cash asset) = debits − credits.
+* Shards (ADR-0015): `ledger_account_shards(account_ref pk, shard)` directory in shard 0; extra shards (`LEDGER_SHARDS`, e.g. `finflow_ledger_s1`) have the same schema and hold their tenants' accounts, `SYSTEM:*` accounts and `SYSTEM:INTERSHARD:<peer>:<CUR>` clearing accounts. The account db's `accounts.tenant` names the legal entity.
 
 **payment db**
 * `fx_rates(currency pk, mid_per_usd numeric(20,8), updated_at, updated_by)` · `fx_quotes(id, customer_id, source/destination currency, source_amount, mid_rate, rate, destination_amount, mid_destination_amount, spread_bps, expires_at, used_at)`.
@@ -471,7 +474,7 @@ finflow-engine/
   uyumsuzlukları raporlar, asla otomatik düzeltmez.
 * **Para kuralları:** Python'da `Decimal`, PostgreSQL'de `NUMERIC(20,4)`, JSON'da metin (`"200.00"`).
   JSON sayısı olarak gönderilen tutarlar reddedilir.
-* **Değişmezler (INV-1…INV-13):** Her kayıt dengelidir, yevmiye kayıtları değiştirilemez, her referans
+* **Değişmezler (INV-1…INV-14):** Her kayıt dengelidir, yevmiye kayıtları değiştirilemez, her referans
   bir kez işlenir, her kayıt en fazla bir kez ters çevrilir, bakiyeler CHECK kısıtları ve satır kilitleriyle
   korunur, her olay tüketici başına en fazla bir kez uygulanır, tamamlanan her ödeme geçerli bir defter
   kaydına sahiptir.
@@ -497,6 +500,10 @@ finflow-engine/
   yayımlar (servis başına işlem kapsamlı advisory lock), böylece anahtar bazlı sıralama korunur. Raporlama
   projeksiyonu mesajları toplu işler (`CONSUMER_BATCH_SIZE`, varsayılan 200: N olay için tek commit, her olay bir
   savepoint); finansal tüketiciler mesaj başına tek işlemde kalır.
+* **Parçalı defter (ADR-0015):** Her hesap grubun bir şirketine (kiracı) aittir; her şirketin defteri kendi
+  veritabanında (parçasında) tutulur. Şirketler arası kayıt parça başına bölünür, her parça kendi içinde dengededir
+  ve `SYSTEM:INTERSHARD` takas hesapları birbirini aynalar (INV-14). Parçalar sırayla kilitlenir; ikincil parçalar
+  önce, parça 0 inbox ve yanıtla birlikte en son commit edilir. Arada çökmede yeniden teslim kaydı tamamlar.
 * **Tutarlılık sınırları:** Defter kaydı, rezervasyon/tahsil, ödeme oluşturma ve saga durumu kendi
   veritabanlarında güçlü (atomik) tutarlılığa sahiptir; servisler arası akış, raporlar, bildirimler ve
   projeksiyonlar nihai (eventual) tutarlıdır.

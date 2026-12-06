@@ -173,6 +173,8 @@ export interface Account {
   overdraft_limit: Money
   status: AccountStatus
   nickname: string | null
+  /** Legal entity of the group that keeps the books (ADR-0015). / Defteri tutan grup şirketi. */
+  tenant?: string
   created_at: IsoDate
   updated_at: IsoDate
   closed_at: IsoDate | null
@@ -189,6 +191,7 @@ export interface CreateAccountRequest {
   account_type: AccountType
   currency: Currency
   nickname?: string
+  tenant?: string
 }
 
 export interface AccountBalance {
@@ -447,6 +450,8 @@ export interface LedgerEntry {
   correlation_id: string | null
   posted_at: IsoDate
   lines: LedgerLine[]
+  /** Ledger shard holding this part of the entry (ADR-0015). / Kaydın bu parçasını tutan defter parçası. */
+  shard?: number
 }
 
 export interface LedgerEntryFilters extends CommonFilters {
@@ -485,11 +490,28 @@ export interface TrialBalanceCurrency {
   balanced: boolean
 }
 
+export interface ShardTrialBalance {
+  shard: number
+  balanced: boolean
+  entry_count: number
+}
+
+export interface IntershardClearing {
+  shard: number
+  peer: number
+  currency: Currency
+  balance: Money
+  peer_balance: Money
+  mirrored: boolean
+}
+
 export interface TrialBalance {
   currencies: TrialBalanceCurrency[]
   all_balanced: boolean
   entry_count: number
   generated_at: IsoDate
+  shards?: ShardTrialBalance[]
+  intershard?: IntershardClearing[]
 }
 
 /* ------------------------------------------------------------------ fraud */

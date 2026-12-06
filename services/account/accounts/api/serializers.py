@@ -51,7 +51,8 @@ class AccountSerializer(serializers.ModelSerializer):
         model = Account
         fields = [
             "id", "customer_id", "account_number", "account_type", "currency", "available_balance",
-            "reserved_balance", "overdraft_limit", "status", "nickname", "created_at", "updated_at", "closed_at",
+            "reserved_balance", "overdraft_limit", "status", "nickname", "tenant", "created_at", "updated_at",
+            "closed_at",
         ]
         read_only_fields = fields
 
@@ -60,6 +61,14 @@ class AccountCreateSerializer(serializers.Serializer):
     account_type = serializers.ChoiceField(choices=Account.Type.choices, default=Account.Type.CHECKING)
     currency = serializers.CharField(max_length=8)
     nickname = serializers.CharField(max_length=64, required=False, allow_blank=True, default="")
+    tenant = serializers.CharField(max_length=32, required=False)
+
+    def validate_tenant(self, value: str) -> str:
+        from django.conf import settings
+
+        if value not in settings.TENANTS:
+            raise serializers.ValidationError(f"Unknown tenant; one of {', '.join(settings.TENANTS)}")
+        return value
 
     def validate_currency(self, value: str) -> str:
         try:

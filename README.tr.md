@@ -238,6 +238,11 @@ vermez; `UNIQUE(reference)` kayıt atmayı idempotent yapar. Müşteri hesaplar�
 yükümlülükleri, `SYSTEM:CASH` hesapları ise borç bakiyeli varlıklarıdır – gerçek bankaların kullandığı modelin
 aynısı.
 
+**Parçalı defterler (ADR-0015):** her hesap grubun bir şirketine (`finflow`, `acme`) aittir ve her şirketin defteri
+kendi veritabanında tutulur. Şirketler arası transfer, parça başına bir kayıt olarak işlenir; her parça kendi içinde
+dengededir ve parçalar birbirini aynalayan `SYSTEM:INTERSHARD` takas hesaplarıyla bağlanır. Gezgin her kayıtta parça
+rozetini, mizanın altında da parça ve takas durumunu gösterir.
+
 ### 8. Dolandırıcılık izleme ve manuel inceleme
 <img src="docs/gifs/05-fraud-review.gif" width="100%" alt="Dolandırıcılık izleme ve manuel inceleme">
 
@@ -483,10 +488,12 @@ Ayrıntılar [docs/failure-recovery.md](docs/failure-recovery.md) ve ADR'lerde:
 * Tekrarlanan istekler veya mesajlar mükerrer para hareketi oluşturamaz (idempotency anahtarları, benzersiz referanslar ve işlem kimlikleri, inbox).
 * Eşzamanlı isteklerle bakiye negatife düşemez (satır kilitleri + CHECK kısıtları) – eşzamanlılık testleriyle kanıtlanmıştır.
 * Tamamlanan her transfer geçerli bir defter kaydına bağlıdır (mutabakatla doğrulanır).
+* Parçalı defterde her parça kendi içinde dengededir ve şirketler arası takas aynalanır (mutabakat, ADR-0015).
 
 **Mimari Karar Kayıtları (ADR)** – [docs/adr/](docs/adr/README.md): Kafka · çift taraflı defter · transactional
 outbox · idempotency · Redis doğruluk kaynağı değildir · saga orkestrasyonu · tutarlılık sınırları · çift harcamanın
-önlenmesi.
+önlenmesi · Kafka transaction'ları + şema kaydı · CDC + olay kaynaklı model · Helm/operatörler · OIDC · Vault · mTLS ·
+kiracı bazlı defter parçaları.
 
 ---
 
@@ -538,6 +545,7 @@ ortam değişkenlerinden gizli bilgiler, Kubernetes NetworkPolicy'leri, root olm
 | Helm chart'ı: denetim + her profil Kubernetes ve CNPG/Strimzi şemalarına göre | `make helm-check` |
 | Yerel Dex üzerinden tek oturum açma (gerçek giriş formu, tekrar kullanım, yanlış parola) | `make sso-check` |
 | Vault'tan gizli bilgiler: başlat, yalıtımı doğrula, parolaları yenile, geri dön | `make vault-up`, `make vault-check`, `make vault-rotate`, `make vault-down` |
+| Şirket başına defter parçaları: acme hesabı, şirketler arası transfer + ters kayıt, mutabakat | `make shard-check` |
 | kind üzerinde üretim profili (CloudNativePG + Strimzi), ardından uçtan uca testler | `make k8s-kind`, `make k8s-kind-test`, `make k8s-kind-down` |
 | Aynısı Linkerd ağıyla; vekil metriklerinden servisler arası mTLS kanıtı | `make k8s-kind-mesh`, `make k8s-kind-mtls` |
 | Yük testleri (Locust) | `make load-100`, `make load-500`, `make load-1000` |
@@ -548,12 +556,13 @@ defter için Hypothesis özellik testleri, dolandırıcılık, yetkilendirme ve 
 **Doğrulama durumu (2026-12-06)**
 | Kontrol | Sonuç |
 |---|---|
-| Python test grupları (10 grup, gerçek PostgreSQL + Kafka + şema kaydı) | ~2.270 test geçiyor |
-| Arayüz (lint, 104 birim testi, üretim derlemesi) | geçiyor |
+| Python test grupları (10 grup, gerçek PostgreSQL + Kafka + şema kaydı) | ~2.320 test geçiyor |
+| Arayüz (lint, 108 birim testi, üretim derlemesi) | geçiyor |
 | Boş durumdan `docker compose up --build` | tüm servisler 2 dakikadan kısa sürede sağlıklı, demo verisi yüklü |
 | Uçtan uca değişmez kontrolleri (`make e2e`, dövizli dahil) | 39 / 39 |
 | Toxiproxy üzerinden ağ kaosu (`make chaos-network`, CI'da her gece) | 14 / 14 |
 | Debezium ile CDC yayını (`make cdc-check`) + CDC modunda e2e | 20 / 20 + 39 / 39 |
+| İki defter parçası (`make shard-check`): şirketler arası transfer, ters kayıt, mutabakat DENGEDE | 12 / 12 |
 | kind üzerinde Helm üretim profili: 8 CloudNativePG kümesi + Strimzi Kafka 4.3, üzerinden e2e | 39 / 39 |
 | Hata senaryoları (`scripts/run_simulations.py`) | 11 / 11 |
 | Yük testleri | bkz. [docs/benchmarks.md](docs/benchmarks.md) (100 kullanıcı: %0 hata, p95 16 ms) |
@@ -580,7 +589,7 @@ scripts/              seed, uçtan uca kontroller, hata senaryoları, k8s ürete
 ## Yol haritası
 - [x] Kur teklifli çok para birimli transferler ve kur farkı kayıtları
 - [x] Oku-işle-yaz tüketicileri için Kafka transaction'ları; şema kaydı (Karapace ile JSON Schema – Avro/Protobuf bilinçli olarak kullanılmadı, bkz. ADR-0009)
-- [ ] Kiracı bazlı bölümleme ve parçalanmış defterler
+- [x] Kiracı bazlı bölümleme ve parçalanmış defterler: grup şirketi başına bir defter parçası, şirketler arası takas (ADR-0015)
 - [x] mTLS servis ağı (Linkerd), Vault tabanlı gizli bilgiler, OIDC girişi (ADR-0012 – 0014)
 - [x] Anlık görüntülü olay kaynaklı okuma modelleri; alternatif outbox aktarıcısı olarak CDC (Debezium) (ADR-0010)
 - [x] CI'da gerçek ağ hatalarıyla (Toxiproxy) kaos deneyleri

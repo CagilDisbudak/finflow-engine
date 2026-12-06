@@ -115,6 +115,13 @@ services:
       CONSUMER_BATCH_SIZE: "200"
       RECONCILIATION_INTERVAL_SECONDS: "300"
 
+# Tenants = legal entities of the group; the ledger keeps each entity's books in its shard (ADR-0015).
+# Kiracılar = grup şirketleri; defter her şirketin defterini kendi parçasında tutar.
+tenants: "finflow"            # comma-separated, first = default / virgülle ayrılmış, ilki varsayılan
+ledger:
+  shards: 1                   # 1 = no sharding; N adds databases finflow_ledger_s1 … s(N-1)
+  tenantShards: ""            # "acme=1,globex=1"
+
 frontend:
   enabled: true
   replicas: 1

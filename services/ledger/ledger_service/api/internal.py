@@ -12,7 +12,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from ledger_service.api.deps import get_session, get_snapshot_session, require_internal
+from ledger_service.api.deps import get_session, get_shard_sessions, get_snapshot_shard_sessions, require_internal
 from ledger_service.api.schemas import (
     BalancesOut,
     OutboxStatsOut,
@@ -27,13 +27,13 @@ router = APIRouter(prefix="/internal/v1", tags=["internal"], dependencies=[Depen
 
 
 @router.get("/trial-balance", response_model=TrialBalanceOut)
-def trial_balance(session: Annotated[Session, Depends(get_snapshot_session)]) -> TrialBalanceOut:
+def trial_balance(session: Annotated[dict[int, Session], Depends(get_snapshot_shard_sessions)]) -> TrialBalanceOut:
     return queries.trial_balance(session)
 
 
 @router.get("/balances", response_model=BalancesOut)
 def balances(
-    session: Annotated[Session, Depends(get_snapshot_session)],
+    session: Annotated[dict[int, Session], Depends(get_snapshot_shard_sessions)],
     page: Annotated[int | None, Query(ge=1, le=100_000)] = None,
     page_size: Annotated[int | None, Query(ge=1, le=1000)] = None,
 ) -> BalancesOut:
@@ -47,7 +47,8 @@ def balances(
 
 
 @router.post("/references/check", response_model=ReferencesCheckOut)
-def check_references(body: ReferencesCheckIn, session: Annotated[Session, Depends(get_session)]) -> ReferencesCheckOut:
+def check_references(body: ReferencesCheckIn,
+                     session: Annotated[dict[int, Session], Depends(get_shard_sessions)]) -> ReferencesCheckOut:
     return ReferencesCheckOut(missing=queries.missing_references(session, body.references))
 
 

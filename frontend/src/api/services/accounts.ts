@@ -19,6 +19,8 @@ export function normalizeAccountNumber(input: string): string {
 export const accountsApi = {
   list: (filters: AccountFilters = {}) => api.get<Paginated<Account>>('/accounts', { ...filters }),
   create: (body: CreateAccountRequest) => api.post<Account>('/accounts', body),
+  /** Legal entities accounts can be opened in (ADR-0015). / Hesap açılabilecek grup şirketleri. */
+  tenants: () => api.get<{ items: string[]; default: string }>('/accounts/tenants'),
   get: (id: string) => api.get<Account>(`/accounts/${encodeURIComponent(id)}`),
   balance: (id: string) => api.get<AccountBalance>(`/accounts/${encodeURIComponent(id)}/balance`),
   transactions: (id: string, filters: CommonFilters = {}) =>

@@ -154,3 +154,16 @@ class FxRevaluationRun(Base):
     delta: Mapped[Decimal] = mapped_column(Money, nullable=False)
     entry_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)  # FX_REVALUATION entry (no FK)
     triggered_by: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class LedgerAccountShard(Base):
+    """Directory (kept in shard 0): which shard holds a customer's ledger account (ADR-0015).
+
+    Dizin (parça 0'da): müşterinin defter hesabı hangi parçada."""
+
+    __tablename__ = "ledger_account_shards"
+
+    account_ref: Mapped[str] = mapped_column(String(64), primary_key=True)
+    shard: Mapped[int] = mapped_column(Integer, nullable=False)
+    tenant: Mapped[str] = mapped_column(String(32), nullable=False)
+

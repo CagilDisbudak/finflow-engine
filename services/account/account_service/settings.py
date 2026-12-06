@@ -39,6 +39,9 @@ def django_database_url(url: str) -> str:
 
 # --------------------------------------------------------------------------------------------- core
 SERVICE_NAME = env("SERVICE_NAME", "account-service")
+#: Legal entities a customer may open accounts in (ADR-0015); the first is the default.
+#: Müşterinin hesap açabileceği grup şirketleri; ilki varsayılandır.
+TENANTS = [t.strip() for t in (env("TENANTS", "finflow") or "finflow").split(",") if t.strip()]
 ENVIRONMENT = env("ENVIRONMENT", "local")
 SECRET_KEY = env("DJANGO_SECRET_KEY", "dev-only-insecure-account-service-secret-key-change-me")
 DEBUG = env_bool("DJANGO_DEBUG", False)

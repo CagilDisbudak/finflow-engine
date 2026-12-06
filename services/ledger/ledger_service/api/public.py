@@ -25,7 +25,8 @@ from sqlalchemy.orm import Session
 from ledger_service.api.deps import (
     get_principal,
     get_session,
-    get_snapshot_session,
+    get_shard_sessions,
+    get_snapshot_shard_sessions,
     require_staff,
     require_trial_balance,
 )
@@ -37,6 +38,8 @@ from ledger_service.services import queries
 router = APIRouter(prefix="/api/v1/ledger", tags=["ledger"])
 
 SessionDep = Annotated[Session, Depends(get_session)]
+ShardsDep = Annotated[dict[int, Session], Depends(get_shard_sessions)]
+SnapshotShardsDep = Annotated[dict[int, Session], Depends(get_snapshot_shard_sessions)]
 
 
 def _currency(value: str | None) -> str | None:
@@ -56,7 +59,7 @@ def _utc(value: datetime | None) -> datetime | None:
 
 @router.get("/entries", response_model=Page[EntryOut], summary="List journal entries / Yevmiye kayıtları")
 def list_entries(
-    session: SessionDep,
+    session: ShardsDep,
     principal: Annotated[Principal, Depends(get_principal)],
     page: Annotated[PageParams, Depends(page_params)],
     account_id: Annotated[str | None, Query(max_length=64, description="Ledger account_ref (account UUID)")] = None,
@@ -84,7 +87,7 @@ def list_entries(
 @router.get("/entries/{entry_id}", response_model=EntryOut, summary="Journal entry detail / Kayıt detayı")
 def get_entry(
     entry_id: uuid.UUID,
-    session: SessionDep,
+    session: ShardsDep,
     principal: Annotated[Principal, Depends(get_principal)],
 ) -> EntryOut:
     return queries.get_entry(session, principal, entry_id)
@@ -92,7 +95,7 @@ def get_entry(
 
 @router.get("/accounts", response_model=Page[LedgerAccountOut], summary="Ledger accounts / Defter hesapları")
 def list_accounts(
-    session: SessionDep,
+    session: ShardsDep,
     _: Annotated[Principal, Depends(require_staff)],
     page: Annotated[PageParams, Depends(page_params)],
     currency: Annotated[str | None, Query(min_length=3, max_length=3)] = None,
@@ -114,7 +117,7 @@ def list_accounts(
 def account_balance(
     account_ref: str,
     principal: Annotated[Principal, Depends(get_principal)],
-    session: Annotated[Session, Depends(get_snapshot_session)],
+    session: SnapshotShardsDep,
 ) -> AccountBalanceOut:
     return queries.account_balance(session, principal, account_ref)
 
@@ -122,6 +125,6 @@ def account_balance(
 @router.get("/trial-balance", response_model=TrialBalanceOut, summary="Trial balance / Mizan")
 def trial_balance(
     _: Annotated[Principal, Depends(require_trial_balance)],
-    session: Annotated[Session, Depends(get_snapshot_session)],
+    session: SnapshotShardsDep,
 ) -> TrialBalanceOut:
     return queries.trial_balance(session)

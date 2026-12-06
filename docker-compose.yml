@@ -270,6 +270,7 @@ services:
       PORT: "8802"
       DATABASE_URL: postgresql://account_svc:${ACCOUNT_DB_PASSWORD:-account-local-pw}@postgres:5432/finflow_account
       DJANGO_SECRET_KEY: ${ACCOUNT_SECRET_KEY:-local-account-secret-change-me}
+      TENANTS: finflow,acme   # legal entities of the group (ADR-0015) / grup şirketleri
       DJANGO_ALLOWED_HOSTS: "*"
     ports: ["127.0.0.1:8802:8802"]
     depends_on: *depends-core
@@ -364,10 +365,26 @@ services:
       SERVICE_NAME: ledger-service
       PORT: "8805"
       DATABASE_URL: postgresql+psycopg://ledger_svc:${LEDGER_DB_PASSWORD:-ledger-local-pw}@postgres:5432/finflow_ledger
+      # Ledger shards (ADR-0015): the "acme" entity keeps its books in shard 1. / "acme" defteri parça 1'de.
+      LEDGER_SHARDS: 1=postgresql+psycopg://ledger_svc:${LEDGER_DB_PASSWORD:-ledger-local-pw}@postgres:5432/finflow_ledger_s1
+      TENANT_SHARDS: acme=1
     ports: ["127.0.0.1:8805:8805"]
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
+      ledger-shards-init: { condition: service_completed_successfully }
+
+  # Creates the extra ledger shard database on existing volumes (fresh volumes: the Postgres init script).
+  # Mevcut birimlerde ek defter parçası veritabanını oluşturur.
+  ledger-shards-init:
+    image: postgres:16-alpine
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:-finflow}
+    entrypoint: ["sh", "-c", "psql -h postgres -U ${POSTGRES_USER:-finflow} -d postgres -v ON_ERROR_STOP=1 -tc \"SELECT 1 FROM pg_database WHERE datname = 'finflow_ledger_s1'\" | grep -q 1 || psql -h postgres -U ${POSTGRES_USER:-finflow} -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE finflow_ledger_s1 OWNER ledger_svc'"]
+    restart: "no"
+    networks: [finflow]
 
   ledger-worker:
     <<: *app

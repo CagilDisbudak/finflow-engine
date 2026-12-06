@@ -228,6 +228,11 @@ and a live **trial balance** per currency showing Σ debits = Σ credits.
 `UNIQUE(reference)` makes posting idempotent. Customer accounts are credit-normal liabilities of the bank;
 `SYSTEM:CASH` accounts are debit-normal assets – the same model real banks use.
 
+**Sharded books (ADR-0015):** every account belongs to a legal entity of the group (`finflow`, `acme`), and each
+entity's books live in their own ledger database. A transfer between entities is posted as one part per shard, each
+balanced on its own and linked by mirrored `SYSTEM:INTERSHARD` clearing accounts – the explorer shows a shard badge
+per entry and the per-shard / clearing status under the trial balance.
+
 ### 8. Fraud monitoring and manual review
 <img src="docs/gifs/05-fraud-review.gif" width="100%" alt="Fraud monitoring and manual review">
 
@@ -469,10 +474,12 @@ See [docs/failure-recovery.md](docs/failure-recovery.md) and the ADRs:
 * Repeated requests or messages cannot create duplicate movements (idempotency keys, unique references and operation ids, inbox).
 * Balances cannot go negative through concurrency (row locks + CHECK constraints) – proven by concurrency tests.
 * Every completed transfer references a valid ledger posting (verified by reconciliation).
+* With sharded ledgers every shard balances on its own and inter-entity clearing mirrors (reconciliation, ADR-0015).
 
 **Architecture Decision Records** – [docs/adr/](docs/adr/README.md): Kafka · double-entry · transactional outbox ·
 idempotency · Redis is not the source of truth · saga orchestration · consistency boundaries · double-spending
-prevention.
+prevention · Kafka transactions + schema registry · CDC + event sourcing · Helm/operators · OIDC · Vault · mTLS ·
+tenant ledger shards.
 
 ---
 
@@ -524,6 +531,7 @@ sensitive fields, secrets from the environment, Kubernetes NetworkPolicies, non-
 | Helm chart: lint + every profile against Kubernetes and CNPG/Strimzi schemas | `make helm-check` |
 | Single sign-on through the local Dex (real login form, replay, wrong password) | `make sso-check` |
 | Secrets from Vault: start, verify isolation, rotate DB passwords, go back | `make vault-up`, `make vault-check`, `make vault-rotate`, `make vault-down` |
+| Ledger shards per legal entity: acme account, inter-entity transfer + reversal, reconciliation | `make shard-check` |
 | Production profile on kind (CloudNativePG + Strimzi), then e2e through it | `make k8s-kind`, `make k8s-kind-test`, `make k8s-kind-down` |
 | Same with the Linkerd mesh, then prove service-to-service mTLS from the proxy metrics | `make k8s-kind-mesh`, `make k8s-kind-mtls` |
 | Load tests (Locust) | `make load-100`, `make load-500`, `make load-1000` |
@@ -534,12 +542,13 @@ double-spending, Hypothesis property tests for the ledger, fraud, authorization 
 **Verification status (2026-12-06)**
 | Check | Result |
 |---|---|
-| Python test suites (10 suites, real PostgreSQL + Kafka + schema registry) | ~2,270 tests passing |
-| Frontend (lint, 104 unit tests, production build) | passing |
+| Python test suites (10 suites, real PostgreSQL + Kafka + schema registry) | ~2,320 tests passing |
+| Frontend (lint, 108 unit tests, production build) | passing |
 | `docker compose up --build` from an empty state | all services healthy in < 2 min, demo data seeded |
 | End-to-end invariant checks (`make e2e`, incl. cross-currency) | 39 / 39 |
 | Network chaos through Toxiproxy (`make chaos-network`, nightly in CI) | 14 / 14 |
 | CDC publishing through Debezium (`make cdc-check`) + e2e in CDC mode | 20 / 20 + 39 / 39 |
+| Two ledger shards (`make shard-check`): inter-entity transfer, reversal, reconciliation BALANCED | 12 / 12 |
 | Helm production profile on kind: 8 CloudNativePG clusters + Strimzi Kafka 4.3, e2e through it | 39 / 39 |
 | Failure scenarios (`scripts/run_simulations.py`) | 11 / 11 |
 | Load tests | see [docs/benchmarks.md](docs/benchmarks.md) (100 users: 0 % errors, p95 16 ms) |
@@ -566,7 +575,7 @@ scripts/              seed, end-to-end checks, failure scenarios, k8s generator
 ## Roadmap
 - [x] Multi-currency transfers with FX quotes and FX revaluation entries
 - [x] Kafka transactions for read-process-write consumers; schema registry (JSON Schema via Karapace – Avro/Protobuf deliberately not used, see ADR-0009)
-- [ ] Per-tenant partitioning and sharded ledgers
+- [x] Per-tenant partitioning and sharded ledgers: one ledger shard per legal entity, inter-entity clearing (ADR-0015)
 - [x] mTLS service mesh (Linkerd), Vault-based secrets, OIDC login (ADR-0012 – 0014)
 - [x] Event-sourced read models with snapshotting; CDC (Debezium) as an alternative outbox relay (ADR-0010)
 - [x] Chaos experiments with real network faults (Toxiproxy) in CI

@@ -121,7 +121,7 @@ def _insert_account(**fields: object) -> Account:
 
 
 def create_account(principal: Principal, *, account_type: str, currency: str, nickname: str = "",
-                   ip: str | None = None) -> Account:
+                   tenant: str | None = None, ip: str | None = None) -> Account:
     """Open an account for the authenticated customer. / Kimliği doğrulanmış müşteri için hesap açar."""
     if not principal.is_customer:
         raise PermissionDenied("Only customers can open accounts")
@@ -133,6 +133,7 @@ def create_account(principal: Principal, *, account_type: str, currency: str, ni
             nickname=nickname or "",
             holder_initials=initials_from_email(principal.email),
             overdraft_limit=overdraft_limit_for(account_type),
+            tenant=tenant or settings.TENANTS[0],
         )
         add_to_outbox(new_event(
             "account.created",
@@ -140,6 +141,7 @@ def create_account(principal: Principal, *, account_type: str, currency: str, ni
                 account_id=account.id, customer_id=account.customer_id, account_number=account.account_number,
                 account_type=account.account_type, currency=account.currency,
                 overdraft_limit=account.overdraft_limit, status=account.status, created_at=account.created_at,
+                tenant=account.tenant,
             ),
             producer=SERVICE,
             key=str(account.id),

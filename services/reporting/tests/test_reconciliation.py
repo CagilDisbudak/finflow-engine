@@ -530,3 +530,19 @@ def test_fetch_all_items_uses_total_when_total_pages_is_missing():
         return {"items": rows[start:start + p["page_size"]], "total": len(rows), "mismatched": 0}
 
     assert fetch_all_items(FakeClient({"/balances": page}), "/balances", page_size=100) == rows
+
+
+def test_trial_balance_flags_unmirrored_intershard_clearing():
+    """ADR-0015: a part posted in one shard only shows up as clearing that does not mirror (CRITICAL).
+    Yalnızca bir parçada yazılmış kayıt, aynalanmayan takas olarak görünür."""
+    system = FakeSystem()
+    system.trial = {**system.trial,
+                    "shards": [{"shard": 0, "balanced": True, "entry_count": 3},
+                               {"shard": 1, "balanced": True, "entry_count": 1}],
+                    "intershard": [{"shard": 0, "peer": 1, "currency": "USD", "balance": "40.00",
+                                    "peer_balance": "0.00", "mirrored": False}]}
+    report = system.run()
+    assert checks(report)["trial_balance"] == "FAIL"
+    [finding] = discrepancies(report, "trial_balance")
+    assert (finding.severity, finding.resource_type, finding.resource_id) == ("CRITICAL", "intershard_clearing",
+                                                                             "0-1:USD")

@@ -75,14 +75,15 @@ Account object / Hesap nesnesi:
 ```json
 {"id": "…", "customer_id": "…", "account_number": "FF12 3456 7890 1234 56", "account_type": "CHECKING",
  "currency": "USD", "available_balance": "1000.00", "reserved_balance": "0.00", "overdraft_limit": "0.00",
- "status": "ACTIVE", "nickname": "Main", "created_at": "…", "updated_at": "…", "closed_at": null}
+ "status": "ACTIVE", "nickname": "Main", "tenant": "finflow", "created_at": "…", "updated_at": "…", "closed_at": null}
 ```
 For customers the list shows full numbers of their own accounts; staff views mask nothing except in logs.
 
 | Method & path | Roles | Notes |
 |---|---|---|
 | `GET /accounts` | customer (own), staff | filters `customer_id` (staff), `account_type`, `currency`, `status`, `search` |
-| `POST /accounts` | CUSTOMER | `{"account_type": "CHECKING", "currency": "USD", "nickname": "Main"}` → 201 account |
+| `POST /accounts` | CUSTOMER | `{"account_type": "CHECKING", "currency": "USD", "nickname": "Main", "tenant": "acme"}` → 201 account; `tenant` optional (default = first of `TENANTS`), 400 if unknown |
+| `GET /accounts/tenants` | authenticated | legal entities of the group accounts can be opened in: `{"items": ["finflow", "acme"], "default": "finflow"}` – grup şirketleri (ADR-0015) |
 | `GET /accounts/{id}` | owner, staff | 404 if not owner |
 | `GET /accounts/{id}/balance` | owner, staff | `{"account_id","currency","available_balance","reserved_balance","total_balance","as_of"}` |
 | `GET /accounts/{id}/transactions` | owner, staff | balance movements, paginated, `date_from/date_to` |
@@ -166,7 +167,7 @@ Internal: `GET /internal/v1/sagas/stuck`, `GET /internal/v1/sagas/stats`, `GET /
 
 Entry object / Kayıt nesnesi:
 ```json
-{"id": "…", "reference": "PAY-…", "entry_type": "TRANSFER", "payment_id": "…", "currency": "USD",
+{"id": "…", "reference": "PAY-…", "entry_type": "TRANSFER", "payment_id": "…", "currency": "USD", "shard": 0,
  "description": "…", "reverses_entry_id": null, "reversed_by_entry_id": null, "correlation_id": "…", "posted_at": "…",
  "lines": [{"line_no": 1, "account_ref": "…", "ledger_account_id": "…", "direction": "DEBIT", "amount": "200.00"},
            {"line_no": 2, "account_ref": "…", "ledger_account_id": "…", "direction": "CREDIT", "amount": "200.00", "currency": "USD"}]}
@@ -180,7 +181,12 @@ Entry object / Kayıt nesnesi:
 | `GET /ledger/accounts/{account_ref}/balance` | owner, staff | `{"account_ref","currency","balance","total_debits","total_credits","entry_count"}` |
 | `GET /ledger/fx/positions` | OPERATOR, AUDITOR, ADMIN | FX position per currency with its USD value, net position, booked and unbooked revaluation |
 | `GET /ledger/fx/revaluations` · `POST /ledger/fx/revaluations` | read: OPERATOR, AUDITOR, ADMIN · run: OPERATOR, ADMIN | revaluation runs; a run books `SYSTEM:FX_REVAL:USD` ↔ `SYSTEM:FX_PNL:USD` for the change |
-| `GET /ledger/trial-balance` | OPERATOR, AUDITOR, ADMIN | `{"currencies":[{"currency","total_debits","total_credits","difference","balanced": true}], "all_balanced": true, "entry_count": 10, "generated_at": "…"}` |
+| `GET /ledger/trial-balance` | OPERATOR, AUDITOR, ADMIN | `{"currencies":[{"currency","total_debits","total_credits","difference","balanced": true}], "all_balanced": true, "entry_count": 10, "generated_at": "…", "shards":[{"shard","balanced","entry_count"}], "intershard":[{"shard","peer","currency","balance","peer_balance","mirrored"}]}` – `all_balanced` also requires every shard balanced and every clearing pair mirrored |
+
+**Shards (ADR-0015):** with `LEDGER_SHARDS` set, an inter-entity entry has one part per shard, all with the same
+`reference` and `payment_id`; lists and `/entries?payment_id=` return every part, each with its `shard`. In
+`/ledger/accounts` and the balances report, `SYSTEM:*` accounts of shards other than 0 appear as `ref@<shard>`.
+Parçalı defterde şirketler arası kaydın her parçası ayrı listelenir (`shard` alanı).
 
 Internal:
 * `GET /internal/v1/trial-balance` (same as public)

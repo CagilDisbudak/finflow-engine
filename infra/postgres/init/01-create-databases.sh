@@ -26,4 +26,10 @@ create ledger "$LEDGER_DB_PASSWORD"
 create fraud "$FRAUD_DB_PASSWORD"
 create notification "$NOTIFICATION_DB_PASSWORD"
 create reporting "$REPORTING_DB_PASSWORD"
+# Extra ledger shard for the "acme" entity (ADR-0015). / "acme" için ek defter parçası.
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres <<SQL
+SELECT 'CREATE DATABASE finflow_ledger_s1 OWNER ledger_svc'
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'finflow_ledger_s1')\gexec
+REVOKE ALL ON DATABASE finflow_ledger_s1 FROM PUBLIC;
+SQL
 echo "FinFlow databases ready"

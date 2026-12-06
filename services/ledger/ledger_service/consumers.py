@@ -41,8 +41,9 @@ from ledger_service.config import get_settings
 from ledger_service.db import messaging
 from ledger_service.domain.posting import EntrySpec, FailureCode, LineSpec, PostingRejected, UnknownAccount
 from ledger_service.services import accounts as account_service
-from ledger_service.services import posting as posting_service
+from ledger_service.services import sharded_posting
 from ledger_service.services.posting import PostingResult
+from ledger_service.shards import registry
 
 log = get_logger(__name__)
 
@@ -185,10 +186,20 @@ class LedgerConsumers:
         """Open the customer's ledger account (idempotent). / Müşterinin defter hesabını açar (idempotent)."""
         self._check_available()
         event = AccountCreated.model_validate(env.payload)
+        reg = registry()
+        shard = reg.tenant_shard(event.tenant)
+        if shard != 0:
+            # The account lives in its tenant's shard; the directory and the inbox record in shard 0 follow.
+            # Hesap kiracısının parçasında açılır; dizin ve inbox kaydı ardından parça 0'da yazılır.
+            with reg.factory(shard).begin() as shard_session:
+                account_service.open_from_event(shard_session, event)
         with self.session_factory.begin() as session:
             if not messaging.claim(session, CONSUMER, env):
                 return
-            account_service.open_from_event(session, event)
+            if reg.sharded:
+                reg.remember(session, str(event.account_id), shard, event.tenant)
+            if shard == 0:
+                account_service.open_from_event(session, event)
 
     def handle_post_entry(self, env: EventEnvelope, ctx: MessageContext) -> None:
         """``ledger.post_entry`` → ``ledger.posted`` | ``ledger.posting_failed``."""
@@ -210,7 +221,7 @@ class LedgerConsumers:
             correlation_id=env.correlation_id,
         )
         self._run_posting(env, ctx, cmd, cmd.reference, str(cmd.entry_type),
-                          lambda session: posting_service.post_entry(session, spec))
+                          lambda session: sharded_posting.post_entry_routed(session, spec))
 
     def handle_post_reversal(self, env: EventEnvelope, ctx: MessageContext) -> None:
         """``ledger.post_reversal`` → ``ledger.posted`` (REVERSAL) | ``ledger.posting_failed``."""
@@ -222,7 +233,7 @@ class LedgerConsumers:
             return
         self._run_posting(
             env, ctx, cmd, cmd.reference, EntryType.REVERSAL.value,
-            lambda session: posting_service.post_reversal(
+            lambda session: sharded_posting.post_reversal_routed(
                 session,
                 reference=cmd.reference,
                 original_reference=cmd.original_reference,
