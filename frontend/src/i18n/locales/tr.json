@@ -242,6 +242,16 @@
       "analyst": "Dolandırıcılık analisti",
       "auditor": "Denetçi",
       "customer": "Müşteri (Alice)"
+    },
+    "sso": {
+      "or": "veya",
+      "button": "{{provider}} ile giriş yap",
+      "redirecting": "{{provider}} sayfasına yönlendiriliyor…",
+      "completing": "Tek oturum açma tamamlanıyor…",
+      "failed": "Tek oturum açma başarısız",
+      "missing": "Giriş yanıtı eksik.",
+      "back": "Girişe dön",
+      "providerError": "Kimlik sağlayıcısının bildirdiği hata: {{error}}"
     }
   },
   "dashboard": {

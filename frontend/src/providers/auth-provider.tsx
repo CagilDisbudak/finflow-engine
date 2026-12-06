@@ -81,6 +81,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [applySession],
   )
 
+  const loginWithOidc = useCallback(
+    async (code: string, state: string) => {
+      const res = await authApi.oidcCallback(code, state)
+      applySession(res)
+      return res.user
+    },
+    [applySession],
+  )
+
   const register = useCallback(
     async (body: RegisterRequest) => {
       const res = await authApi.register(body)
@@ -106,8 +115,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient])
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, status, bootstrapError, endedByLogout, login, register, logout, setUser }),
-    [user, status, bootstrapError, endedByLogout, login, register, logout],
+    () => ({ user, status, bootstrapError, endedByLogout, login, loginWithOidc, register, logout, setUser }),
+    [user, status, bootstrapError, endedByLogout, login, loginWithOidc, register, logout],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

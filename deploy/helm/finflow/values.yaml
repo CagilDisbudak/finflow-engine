@@ -30,6 +30,7 @@ secrets:
   # Bir kez üretilir ve yükseltmelerde korunur; kendiniz yönetmek için existingSecret verin.
   existingSecret: ""
   demoUserPassword: "Demo!Pass2026"
+  oidcClientSecret: ""
 
 defaults:
   replicas: 1
@@ -181,6 +182,18 @@ schemaRegistry:
   resources:
     requests: { cpu: 50m, memory: 192Mi }
     limits: { memory: 384Mi }
+
+# Single sign-on through any OIDC provider (Keycloak, Entra ID, Dex …; ADR-0012). The client secret is read from
+# finflow-secrets, key oidc-client-secret (secrets.oidcClientSecret or your own secret).
+# Herhangi bir OIDC sağlayıcısıyla tek oturum açma; istemci sırrı finflow-secrets içindeki oidc-client-secret'tır.
+oidc:
+  enabled: false
+  providerName: SSO
+  issuer: ""                 # public issuer URL (as the browser sees it)
+  internalUrl: ""            # optional in-cluster URL for discovery/token/JWKS
+  clientId: finflow
+  redirectUris: ""           # empty = https://<ingress.host>/auth/callback
+  roleMapping: ""            # "email=ROLE,…" for new users only
 
 jobs:
   topics: true                 # bundled profile (Strimzi uses KafkaTopic resources instead)

@@ -1,0 +1,31 @@
+# Dex – local OpenID Connect provider for FinFlow's single sign-on demo (ADR-0012). Development only:
+# in-memory storage, static users, a client secret in plain text.
+# Dex – FinFlow tek oturum açma demosu için yerel OIDC sağlayıcısı. Yalnızca geliştirme içindir.
+issuer: http://localhost:15556/dex   # the URL the browser sees / tarayıcının gördüğü adres
+storage:
+  type: memory
+web:
+  http: 0.0.0.0:5556
+oauth2:
+  skipApprovalScreen: true
+  responseTypes: [code]
+staticClients:
+  - id: finflow
+    name: FinFlow
+    secret: finflow-local-oidc-secret
+    redirectURIs: ["http://localhost:5173/auth/callback"]
+enablePasswordDB: true
+# Password for every demo user / her demo kullanıcının parolası: Demo!Pass2026
+staticPasswords:
+  - email: sso.customer@finflow.local
+    hash: "$2a$10$dNV4H3PABU1NgMllJknUZu0YFE.scuqMEFmqc8HgGRAxhdTCfDDpO"
+    username: sso.customer
+    userID: 6d0a3c4e-6f43-4c7e-9a1b-1c1f3c5e0a11
+  - email: sso.admin@finflow.local
+    hash: "$2a$10$dNV4H3PABU1NgMllJknUZu0YFE.scuqMEFmqc8HgGRAxhdTCfDDpO"
+    username: sso.admin
+    userID: 0b4f2d6a-2c1e-4e8f-8d3a-5a7b9c1d2e33
+  - email: alice@finflow.local   # links to the existing demo customer by verified e-mail / mevcut müşteriye bağlanır
+    hash: "$2a$10$dNV4H3PABU1NgMllJknUZu0YFE.scuqMEFmqc8HgGRAxhdTCfDDpO"
+    username: alice
+    userID: 9e7d5c3b-1a2f-4b6d-8e0c-7f9a1b3c5d77

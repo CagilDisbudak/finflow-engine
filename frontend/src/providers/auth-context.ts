@@ -12,6 +12,8 @@ export interface AuthContextValue {
   /** True when the session ended through an explicit logout (no return-to redirect). */
   endedByLogout: boolean
   login: (body: LoginRequest) => Promise<User>
+  /** Finish a single sign-on: exchange the provider's code. / Tek oturum açmayı tamamlar. */
+  loginWithOidc: (code: string, state: string) => Promise<User>
   register: (body: RegisterRequest) => Promise<User>
   logout: () => Promise<void>
   setUser: (user: User | null) => void

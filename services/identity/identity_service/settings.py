@@ -149,6 +149,22 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "users.validators.PasswordPolicyValidator"},
 ]
 
+# OIDC single sign-on (Authorization Code + PKCE; ADR-0012). The issuer is the URL the browser sees; server-side
+# calls (discovery, token, JWKS) go to OIDC_INTERNAL_URL when it is set (e.g. http://dex:5556/dex in compose).
+# OIDC tek oturum açma. Issuer tarayıcının gördüğü adres; sunucu çağrıları OIDC_INTERNAL_URL'e gider.
+OIDC_ENABLED = env_bool("OIDC_ENABLED", False)
+OIDC_PROVIDER_NAME = env_str("OIDC_PROVIDER_NAME", "SSO")
+OIDC_ISSUER = env_str("OIDC_ISSUER", "").rstrip("/")
+OIDC_INTERNAL_URL = env_str("OIDC_INTERNAL_URL", "").rstrip("/")
+OIDC_CLIENT_ID = env_str("OIDC_CLIENT_ID", "")
+OIDC_CLIENT_SECRET = env_str("OIDC_CLIENT_SECRET", "")
+OIDC_SCOPES = env_str("OIDC_SCOPES", "openid email profile")
+OIDC_REDIRECT_URIS = env_list("OIDC_REDIRECT_URIS", "http://localhost:5173/auth/callback")
+# New users get CUSTOMER unless listed here ("email=ROLE,…"); existing users keep their role.
+# Yeni kullanıcılar burada listelenmedikçe CUSTOMER olur; mevcut kullanıcıların rolü değişmez.
+OIDC_ROLE_MAPPING = env_str("OIDC_ROLE_MAPPING", "")
+OIDC_STATE_TTL_SECONDS = env_int("OIDC_STATE_TTL_SECONDS", 600)
+
 # Login lockout policy (docs/api.md §1). / Giriş kilitleme politikası.
 LOGIN_MAX_FAILURES = env_int("LOGIN_MAX_FAILURES", 5)
 LOGIN_LOCKOUT_MINUTES = env_int("LOGIN_LOCKOUT_MINUTES", 15)

@@ -3,7 +3,7 @@ SHELL := /bin/bash
 PY := .venv/bin/python
 SERVICES := identity account payment orchestrator ledger fraud notification reporting gateway
 
-.PHONY: helm-check k8s-kind k8s-kind-test k8s-kind-down cdc-up cdc-check cdc-down schemas schemas-check chaos-up chaos-network up-scaled pipeline-bench load-prepare help up down logs ps seed venv test test-% lint fmt frontend-test k8s topics e2e load-100 load-500 load-1000 clean chaos-kafka-stop chaos-kafka-start
+.PHONY: sso-check helm-check k8s-kind k8s-kind-test k8s-kind-down cdc-up cdc-check cdc-down schemas schemas-check chaos-up chaos-network up-scaled pipeline-bench load-prepare help up down logs ps seed venv test test-% lint fmt frontend-test k8s topics e2e load-100 load-500 load-1000 clean chaos-kafka-stop chaos-kafka-start
 
 help: ## Show targets / Hedefleri göster
 	@grep -E '^[a-zA-Z0-9_%-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -58,6 +58,9 @@ helm-check: ## Lint the Helm chart and validate every profile (incl. CNPG/Strimz
 	  docker run --rm -v "$(CURDIR)/deploy/helm:/charts" -w /charts $(HELM_IMAGE) template finflow finflow -n finflow -f finflow/$$v \
 	  > .helm-render.yaml && $(KUBECONFORM) - < .helm-render.yaml && $(PY) scripts/check_k8s_names.py < .helm-render.yaml \
 	  || { rm -f .helm-render.yaml; exit 1; }; done; rm -f .helm-render.yaml
+
+sso-check: ## Real single sign-on through the local Dex / Yerel Dex üzerinden gerçek tek oturum açma
+	$(PY) scripts/oidc_check.py
 
 k8s-kind: ## Production profile on a local kind cluster (CNPG + Strimzi) / Yerel kind kümesinde üretim profili
 	scripts/k8s_kind.sh up

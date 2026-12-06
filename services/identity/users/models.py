@@ -125,3 +125,40 @@ class CustomerProfile(models.Model):
 
     def __str__(self) -> str:
         return f"profile:{self.user_id}"
+
+
+class ExternalIdentity(models.Model):
+    """Links an OIDC subject (provider + ``sub``) to a local user. / OIDC kimliğini yerel kullanıcıya bağlar."""
+
+    id = models.BigAutoField(primary_key=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="external_identities")
+    provider = models.CharField(max_length=100)
+    subject = models.CharField(max_length=255)
+    email = models.EmailField(max_length=254)
+    created_at = models.DateTimeField(default=timezone.now)
+    last_login_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "external_identities"
+        constraints = [models.UniqueConstraint(fields=["provider", "subject"], name="uq_external_identity")]
+
+    def __str__(self) -> str:  # pragma: no cover
+        return f"{self.provider}:{self.subject}"
+
+
+class OidcLoginState(models.Model):
+    """One authorization request: single use, short-lived (state, nonce, PKCE verifier stay server-side).
+
+    Tek yetkilendirme isteği: tek kullanımlık, kısa ömürlü (state, nonce, PKCE doğrulayıcısı sunucuda kalır)."""
+
+    state = models.CharField(max_length=64, primary_key=True)
+    nonce = models.CharField(max_length=64)
+    code_verifier = models.CharField(max_length=128)
+    redirect_uri = models.CharField(max_length=500)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        db_table = "oidc_login_states"
+
+    def __str__(self) -> str:  # pragma: no cover
+        return f"oidc-state:{self.state[:8]}"

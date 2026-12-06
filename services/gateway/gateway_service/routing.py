@@ -36,7 +36,11 @@ ROUTES: tuple[tuple[str, str], ...] = (
 _SORTED_ROUTES = sorted(ROUTES, key=lambda r: len(r[0]), reverse=True)
 
 # Public auth endpoints are also rate limited per client IP. / Herkese açık kimlik uç noktaları IP başına sınırlanır.
-AUTH_PUBLIC_PATHS: frozenset[str] = frozenset({"/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh"})
+AUTH_PUBLIC_PATHS: frozenset[str] = frozenset({
+    "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh",
+    # single sign-on (ADR-0012) / tek oturum açma
+    "/api/v1/auth/oidc/config", "/api/v1/auth/oidc/start", "/api/v1/auth/oidc/callback",
+})
 PUBLIC_EXACT: frozenset[str] = AUTH_PUBLIC_PATHS | {"/api/v1/system/info", "/openapi.json", "/metrics", JWKS_PATH}
 PUBLIC_PREFIXES: tuple[str, ...] = ("/api/v1/docs", "/health")
 

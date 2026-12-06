@@ -9,7 +9,7 @@ import LoginPage from './login-page'
 
 function renderLogin() {
   const login = vi.fn().mockResolvedValue({})
-  const value: AuthContextValue = { user: null, status: 'anonymous', bootstrapError: null, endedByLogout: false, login, register: vi.fn(), logout: vi.fn(), setUser: vi.fn() }
+  const value: AuthContextValue = { user: null, status: 'anonymous', bootstrapError: null, endedByLogout: false, login, loginWithOidc: vi.fn(), register: vi.fn(), logout: vi.fn(), setUser: vi.fn() }
   render(
     <QueryClientProvider client={new QueryClient()}>
       <AuthContext.Provider value={value}>

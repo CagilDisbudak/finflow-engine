@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { z } from 'zod'
 import { describeError } from '@/api/errors'
+import { SsoButton } from '@/components/auth/sso-button'
 import { FormField } from '@/components/common/form-field'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -99,6 +100,7 @@ export default function LoginPage() {
               {t('auth.login')}
             </Button>
           </form>
+          <SsoButton />
           <p className="mt-6 text-center text-sm text-muted-foreground">
             {t('auth.noAccount')}{' '}
             <Link to="/register" className="font-medium text-primary hover:underline">

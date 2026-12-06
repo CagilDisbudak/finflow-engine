@@ -23,6 +23,12 @@ export const authApi = {
   refresh: () => api.refresh() as Promise<Tokens>,
   logout: (refresh: string) => api.post<void>('/auth/logout', { refresh }),
   me: () => api.get<User>('/auth/me'),
+  /** Single sign-on (OIDC, ADR-0012). / Tek oturum açma. */
+  oidcConfig: () => api.get<{ enabled: boolean; provider: string }>('/auth/oidc/config', undefined, { auth: false }),
+  oidcStart: (redirect_uri: string) =>
+    api.post<{ authorization_url: string; state: string }>('/auth/oidc/start', { redirect_uri }, { auth: false }),
+  oidcCallback: (code: string, state: string) =>
+    api.post<AuthResponse & { new_user: boolean }>('/auth/oidc/callback', { code, state }, { auth: false }),
   updateMe: (body: Partial<Pick<User, 'first_name' | 'last_name' | 'phone' | 'preferred_language'>> & { profile?: Partial<Profile> }) =>
     api.patch<User>('/auth/me', body),
 }

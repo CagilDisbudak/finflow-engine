@@ -242,6 +242,16 @@
       "analyst": "Fraud analyst",
       "auditor": "Auditor",
       "customer": "Customer (Alice)"
+    },
+    "sso": {
+      "or": "or",
+      "button": "Sign in with {{provider}}",
+      "redirecting": "Redirecting to {{provider}}…",
+      "completing": "Completing single sign-on…",
+      "failed": "Single sign-on failed",
+      "missing": "The sign-in response is incomplete.",
+      "back": "Back to sign in",
+      "providerError": "The identity provider reported: {{error}}"
     }
   },
   "dashboard": {

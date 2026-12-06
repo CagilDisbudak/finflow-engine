@@ -84,9 +84,13 @@ Açıklama: `[x]` tamamlandı ve test edildi · `[~]` uygulandı, kısmen doğru
 - [x] Event-sourced account read model: permanent account stream, snapshots every 25 events, time travel API +
       UI card, backfill command, reconciliation check `event_sourced_balances` (ADR-0010) / olay kaynaklı model
 
+- [x] OIDC single sign-on: Authorization Code + PKCE in identity (server-side state/nonce/verifier, ID-token
+      verification, external identities, role mapping for new users only), Dex in compose, Helm `oidc.*`, UI
+      button + callback; 12 unit tests, `make sso-check` 11/11 (ADR-0012) / OIDC tek oturum açma
+
 ## Phase 10 – Documentation & GitHub / Dokümantasyon ve GitHub
 - [x] README (EN) + README.tr.md, diagrams, demo walkthrough, screenshots
-- [x] ADRs 0001–0011 (EN + TR)
+- [x] ADRs 0001–0012 (EN + TR)
 - [x] CONTRIBUTING, SECURITY, LICENSE (MIT), roadmap
 - [x] GitHub Actions CI, Makefile, `.env.example`, Kubernetes manifests (Kustomize, generated)
 

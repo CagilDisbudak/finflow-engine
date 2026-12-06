@@ -184,6 +184,24 @@ services:
         limits:
           memory: 320m
 
+  # Local OpenID Connect provider for single sign-on (ADR-0012). / Tek oturum açma için yerel OIDC sağlayıcısı.
+  dex:
+    image: ghcr.io/dexidp/dex:v2.46.0
+    command: ["dex", "serve", "/etc/dex/config.yaml"]
+    volumes: ["./infra/dex/config.yaml:/etc/dex/config.yaml:ro"]
+    ports: ["127.0.0.1:${DEX_HOST_PORT:-15556}:5556"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:5556/dex/.well-known/openid-configuration || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [finflow]
+    deploy:
+      resources:
+        limits:
+          memory: 64m
+
   # Deploy gate: registers the schemas of the code being started; an incompatible change stops the workers.
   # Dağıtım kapısı: başlatılan kodun şemalarını kaydeder; uyumsuz değişiklik worker'ları durdurur.
   schema-init:
@@ -215,6 +233,15 @@ services:
       DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-Demo!Pass2026}
       CORS_ALLOWED_ORIGINS: http://localhost:5173
       THROTTLE_ENABLED: ${IDENTITY_THROTTLE_ENABLED:-true}
+      # Single sign-on through the local Dex (ADR-0012). / Yerel Dex üzerinden tek oturum açma.
+      OIDC_ENABLED: ${OIDC_ENABLED:-true}
+      OIDC_PROVIDER_NAME: Dex
+      OIDC_ISSUER: http://localhost:15556/dex
+      OIDC_INTERNAL_URL: http://dex:5556/dex
+      OIDC_CLIENT_ID: finflow
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-finflow-local-oidc-secret}
+      OIDC_REDIRECT_URIS: http://localhost:5173/auth/callback
+      OIDC_ROLE_MAPPING: sso.admin@finflow.local=ADMIN
     volumes: [identity-keys:/keys]
     ports: ["127.0.0.1:8801:8801"]
     depends_on:

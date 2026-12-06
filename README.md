@@ -63,7 +63,7 @@ lab, and verify that no money is ever lost or created.
 | **Consistency** | Row-level locking, CHECK constraints, unique operation ids – concurrency tests prove there is no double spending |
 | **Fraud** | 7 behavioural rules + an Isolation Forest trained on synthetic data, risk levels, manual review, optional LLM explanations |
 | **Reconciliation** | 8 periodic checks: ledger vs. account balances, event-sourced model vs. account service, pending payments, stuck sagas, outbox backlog, expired reservations … |
-| **Security** | RS256 JWT + refresh rotation, RBAC (5 roles) + object-level authorization, rate limiting, audit log, data masking |
+| **Security** | RS256 JWT + refresh rotation, OIDC single sign-on (Authorization Code + PKCE; Dex locally), RBAC (5 roles) + object-level authorization, rate limiting, audit log, data masking |
 | **Observability** | Structured JSON logs with correlation ids, OpenTelemetry → Jaeger, Prometheus metrics, Grafana dashboard, alert rules |
 | **Failure lab** | 11 scripted scenarios (crash, ledger outage, Kafka interruption, duplicates, timeouts, saga failure …) with automatic verification |
 | **UI** | React + TypeScript + Tailwind + shadcn/ui, light & dark mode, fully **English & Turkish** |
@@ -102,7 +102,8 @@ switch to another role with one click. All demo users share the password `DEMO_U
 | **Customer** | `alice@`, `bob@`, `carol@`, `deniz@`, `emre@finflow.local` | Own accounts, wallets, transfers, refunds, notifications |
 
 Host ports were chosen to avoid clashes with other local stacks: gateway 8800, services 8801–8808, frontend 5173,
-PostgreSQL 15432, Redis 16379, Kafka 19094, schema registry 18081, Grafana 13000.
+PostgreSQL 15432, Redis 16379, Kafka 19094, schema registry 18081, Dex (SSO) 15556, Grafana 13000. SSO demo users
+(password `Demo!Pass2026`): `sso.customer@`, `sso.admin@`, `alice@finflow.local` – *Sign in with Dex* on the login page.
 
 ---
 
@@ -521,6 +522,7 @@ sensitive fields, secrets from the environment, Kubernetes NetworkPolicies, non-
 | Event contracts: snapshots current + compatible with `HEAD` in the schema registry | `make schemas-check` (`make schemas` regenerates) |
 | CDC instead of the relays (Debezium): start, verify, switch back | `make cdc-up`, `make cdc-check`, `make cdc-down` |
 | Helm chart: lint + every profile against Kubernetes and CNPG/Strimzi schemas | `make helm-check` |
+| Single sign-on through the local Dex (real login form, replay, wrong password) | `make sso-check` |
 | Production profile on kind (CloudNativePG + Strimzi), then e2e through it | `make k8s-kind`, `make k8s-kind-test`, `make k8s-kind-down` |
 | Load tests (Locust) | `make load-100`, `make load-500`, `make load-1000` |
 

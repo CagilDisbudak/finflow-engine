@@ -12,7 +12,7 @@ function userWith(role: Role): User {
 }
 
 function renderAt(path: string, user: User | null, status: AuthStatus = user ? 'authenticated' : 'anonymous') {
-  const value: AuthContextValue = { user, status, bootstrapError: null, endedByLogout: false, login: vi.fn(), register: vi.fn(), logout: vi.fn(), setUser: vi.fn() }
+  const value: AuthContextValue = { user, status, bootstrapError: null, endedByLogout: false, login: vi.fn(), loginWithOidc: vi.fn(), register: vi.fn(), logout: vi.fn(), setUser: vi.fn() }
   return render(
     <AuthContext.Provider value={value}>
       <MemoryRouter initialEntries={[path]}>

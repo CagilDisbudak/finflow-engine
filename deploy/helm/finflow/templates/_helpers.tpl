@@ -56,6 +56,17 @@ env:
   - { name: JWT_AUTOGENERATE_KEYS, value: "false" }
   - name: DEMO_USER_PASSWORD
     valueFrom: { secretKeyRef: { name: {{ include "finflow.secretName" $root }}, key: demo-user-password } }
+{{- with $root.Values.oidc }}{{ if .enabled }}
+  - { name: OIDC_ENABLED, value: "true" }
+  - { name: OIDC_PROVIDER_NAME, value: {{ .providerName | quote }} }
+  - { name: OIDC_ISSUER, value: {{ .issuer | quote }} }
+  - { name: OIDC_INTERNAL_URL, value: {{ .internalUrl | quote }} }
+  - { name: OIDC_CLIENT_ID, value: {{ .clientId | quote }} }
+  - { name: OIDC_REDIRECT_URIS, value: {{ default (printf "https://%s/auth/callback" $root.Values.ingress.host) .redirectUris | quote }} }
+  - { name: OIDC_ROLE_MAPPING, value: {{ .roleMapping | quote }} }
+  - name: OIDC_CLIENT_SECRET
+    valueFrom: { secretKeyRef: { name: {{ include "finflow.secretName" $root }}, key: oidc-client-secret } }
+{{- end }}{{ end }}
 {{- end }}
 {{- if $svc.celery }}
   - { name: CELERY_BROKER_URL, value: "redis://redis:6379/{{ $svc.celeryDb }}" }

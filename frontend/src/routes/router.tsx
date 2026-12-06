@@ -11,6 +11,7 @@ import { GuestOnly, RequireAuth, RequireRole } from './guards'
 
 const LoginPage = lazy(() => import('@/pages/auth/login-page'))
 const RegisterPage = lazy(() => import('@/pages/auth/register-page'))
+const OidcCallbackPage = lazy(() => import('@/pages/auth/oidc-callback-page'))
 const DashboardPage = lazy(() => import('@/pages/dashboard/dashboard-page'))
 const AccountsPage = lazy(() => import('@/pages/accounts/accounts-page'))
 const AccountDetailPage = lazy(() => import('@/pages/accounts/account-detail-page'))
@@ -42,6 +43,7 @@ function standalone(element: ReactNode) {
 export const router = createBrowserRouter([
   { path: '/login', element: <GuestOnly>{standalone(<LoginPage />)}</GuestOnly> },
   { path: '/register', element: <GuestOnly>{standalone(<RegisterPage />)}</GuestOnly> },
+  { path: '/auth/callback', element: <GuestOnly>{standalone(<OidcCallbackPage />)}</GuestOnly> },
   {
     path: '/',
     element: (

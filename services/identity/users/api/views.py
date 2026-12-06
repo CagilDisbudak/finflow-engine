@@ -11,6 +11,7 @@ from typing import Any
 import django_filters
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from finflow_common.drf_support import HasRole, IsAuthenticatedPrincipal, principal_of
+from finflow_common.errors import ApiError, ErrorCode
 from finflow_common.events.schemas import Role
 from rest_framework import generics, status
 from rest_framework.permissions import AllowAny
@@ -20,7 +21,7 @@ from rest_framework.views import APIView
 
 from identity_service.request_meta import client_ip
 from identity_service.throttling import AuthScopedRateThrottle
-from users import services
+from users import oidc, services
 from users.api.serializers import (
     AdminUserSerializer,
     AuthResponseSerializer,
@@ -157,3 +158,38 @@ class UserDetailView(APIView):
         user = services.update_user(principal_of(request), user_id, serializer.validated_data,
                                     ip=client_ip(request))
         return Response(AdminUserSerializer(user).data)
+
+
+# ------------------------------------------------------------------------------------------------
+# OIDC single sign-on (ADR-0012) / OIDC tek oturum açma
+# ------------------------------------------------------------------------------------------------
+class OidcConfigView(PublicAuthView):
+    throttle_scope = "auth_refresh"
+
+    @extend_schema(responses={200: OpenApiResponse(description='{"enabled": bool, "provider": str}')}, tags=["auth"])
+    def get(self, request: Request) -> Response:
+        return Response(oidc.public_config())
+
+
+class OidcStartView(PublicAuthView):
+    throttle_scope = "auth_login"
+
+    @extend_schema(responses={200: OpenApiResponse(description='{"authorization_url": str, "state": str}')},
+                   tags=["auth"])
+    def post(self, request: Request) -> Response:
+        redirect_uri = str(request.data.get("redirect_uri") or "")
+        return Response(oidc.start(redirect_uri))
+
+
+class OidcCallbackView(PublicAuthView):
+    throttle_scope = "auth_login"
+
+    @extend_schema(responses={200: AuthResponseSerializer}, tags=["auth"])
+    def post(self, request: Request) -> Response:
+        code, state = str(request.data.get("code") or ""), str(request.data.get("state") or "")
+        if not code or not state:
+            raise ApiError(ErrorCode.VALIDATION_ERROR, "code and state are required")
+        result = oidc.complete(code, state, ip=client_ip(request))
+        return Response({"user": UserSerializer(result.user).data, "tokens": result.tokens,
+                         "new_user": result.created})
+

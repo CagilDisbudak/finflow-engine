@@ -66,7 +66,7 @@ paranın kaybolmadığını ya da yoktan var olmadığını doğrulamanızı sa�
 | **Tutarlılık** | Satır kilitleri, CHECK kısıtları, benzersiz işlem kimlikleri – eşzamanlılık testleri çift harcama olmadığını kanıtlar |
 | **Dolandırıcılık** | 7 davranışsal kural + sentetik veriyle eğitilmiş Isolation Forest, risk seviyeleri, manuel inceleme, isteğe bağlı LLM açıklaması |
 | **Mutabakat** | 8 periyodik kontrol: defter ↔ hesap bakiyeleri, olay kaynaklı model ↔ hesap servisi, bekleyen ödemeler, takılı sagalar, outbox birikimi, süresi dolmuş rezervasyonlar … |
-| **Güvenlik** | RS256 JWT + yenileme rotasyonu, RBAC (5 rol) + nesne düzeyi yetkilendirme, hız sınırlama, denetim kaydı, veri maskeleme |
+| **Güvenlik** | RS256 JWT + yenileme rotasyonu, OIDC tek oturum açma (Authorization Code + PKCE; yerelde Dex), RBAC (5 rol) + nesne düzeyi yetkilendirme, hız sınırlama, denetim kaydı, veri maskeleme |
 | **Gözlemlenebilirlik** | Korelasyon kimlikli yapılandırılmış JSON loglar, OpenTelemetry → Jaeger, Prometheus metrikleri, Grafana panosu, uyarı kuralları |
 | **Hata laboratuvarı** | Otomatik doğrulamalı 11 senaryo (çökme, defter kesintisi, Kafka kesintisi, yinelenen mesaj, zaman aşımı, saga hatası …) |
 | **Arayüz** | React + TypeScript + Tailwind + shadcn/ui, açık ve koyu tema, tamamen **Türkçe ve İngilizce** |
@@ -106,7 +106,9 @@ değeridir (varsayılan `Demo!Pass2026`). Boş formla başlamak için `FRONTEND_
 | **Müşteri** | `alice@`, `bob@`, `carol@`, `deniz@`, `emre@finflow.local` | Kendi hesapları, cüzdanlar, transferler, iadeler, bildirimler |
 
 Ana makine portları diğer yerel ortamlarla çakışmayacak şekilde seçildi: gateway 8800, servisler 8801–8808, arayüz
-5173, PostgreSQL 15432, Redis 16379, Kafka 19094, şema kaydı 18081, Grafana 13000.
+5173, PostgreSQL 15432, Redis 16379, Kafka 19094, şema kaydı 18081, Dex (SSO) 15556, Grafana 13000. SSO demo
+kullanıcıları (parola `Demo!Pass2026`): `sso.customer@`, `sso.admin@`, `alice@finflow.local` – giriş sayfasında
+*Dex ile giriş yap*.
 
 ---
 
@@ -534,6 +536,7 @@ ortam değişkenlerinden gizli bilgiler, Kubernetes NetworkPolicy'leri, root olm
 | Olay sözleşmeleri: anlık görüntüler güncel ve şema kaydında `HEAD` ile uyumlu | `make schemas-check` (`make schemas` yeniden üretir) |
 | Relay'ler yerine CDC (Debezium): başlat, doğrula, geri dön | `make cdc-up`, `make cdc-check`, `make cdc-down` |
 | Helm chart'ı: denetim + her profil Kubernetes ve CNPG/Strimzi şemalarına göre | `make helm-check` |
+| Yerel Dex üzerinden tek oturum açma (gerçek giriş formu, tekrar kullanım, yanlış parola) | `make sso-check` |
 | kind üzerinde üretim profili (CloudNativePG + Strimzi), ardından uçtan uca testler | `make k8s-kind`, `make k8s-kind-test`, `make k8s-kind-down` |
 | Yük testleri (Locust) | `make load-100`, `make load-500`, `make load-1000` |
 

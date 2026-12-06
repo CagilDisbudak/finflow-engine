@@ -32,6 +32,14 @@ Password policy: ≥ 10 chars, upper, lower, digit, symbol. Self-registration al
 `{"email": "…", "password": "…"}` → `200 {"user": {...}, "tokens": {...}}`.
 Errors: `401 INVALID_CREDENTIALS`; `403 ACCOUNT_LOCKED` after 5 failures (15 min lock).
 
+### Single sign-on (OIDC, public) / Tek oturum açma
+* `GET /auth/oidc/config` → `{"enabled": bool, "provider": "Dex"}`
+* `POST /auth/oidc/start` `{"redirect_uri": "http://localhost:5173/auth/callback"}` → `{"authorization_url", "state"}`
+  (PKCE S256; the redirect URI must be in `OIDC_REDIRECT_URIS`, else `400`; SSO off → `404`).
+* `POST /auth/oidc/callback` `{"code", "state"}` → `200 {"user", "tokens", "new_user"}`; `401 INVALID_CREDENTIALS` for
+  an unknown/used/expired state, an invalid ID token (signature, issuer, audience, expiry, nonce), an unverified
+  e-mail or a locked/inactive user. See ADR-0012.
+
 ### POST /auth/refresh  (public)
 `{"refresh": "<jwt>"}` → `200 {"tokens": {...}}` (rotation: the old refresh token is blacklisted).
 
