@@ -3,7 +3,7 @@ SHELL := /bin/bash
 PY := .venv/bin/python
 SERVICES := identity account payment orchestrator ledger fraud notification reporting gateway
 
-.PHONY: vault-up vault-check vault-rotate vault-down sso-check helm-check k8s-kind k8s-kind-test k8s-kind-down cdc-up cdc-check cdc-down schemas schemas-check chaos-up chaos-network up-scaled pipeline-bench load-prepare help up down logs ps seed venv test test-% lint fmt frontend-test k8s topics e2e load-100 load-500 load-1000 clean chaos-kafka-stop chaos-kafka-start
+.PHONY: vault-up vault-check vault-rotate vault-down sso-check helm-check k8s-kind k8s-kind-test k8s-kind-mesh k8s-kind-mtls k8s-kind-down cdc-up cdc-check cdc-down schemas schemas-check chaos-up chaos-network up-scaled pipeline-bench load-prepare help up down logs ps seed venv test test-% lint fmt frontend-test k8s topics e2e load-100 load-500 load-1000 clean chaos-kafka-stop chaos-kafka-start
 
 help: ## Show targets / Hedefleri göster
 	@grep -E '^[a-zA-Z0-9_%-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -89,6 +89,12 @@ k8s-kind: ## Production profile on a local kind cluster (CNPG + Strimzi) / Yerel
 
 k8s-kind-test: ## End-to-end checks against the kind deployment / kind kurulumuna karşı uçtan uca testler
 	scripts/k8s_kind.sh test
+
+k8s-kind-mesh: ## kind + Linkerd: app pods meshed, mTLS between services (ADR-0014) / Linkerd ile mTLS
+	MESH=linkerd scripts/k8s_kind.sh up
+
+k8s-kind-mtls: ## Prove gateway → identity calls are mutual TLS / gateway → identity çağrılarının mTLS olduğunu kanıtla
+	scripts/k8s_kind.sh mtls
 
 k8s-kind-down: ## Delete the kind cluster / kind kümesini sil
 	scripts/k8s_kind.sh down

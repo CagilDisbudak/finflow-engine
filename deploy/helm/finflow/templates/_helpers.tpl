@@ -91,6 +91,13 @@ env:
 {{- end }}
 {{- end }}
 
+{{/* Pod annotations that mesh a workload (mTLS). / Bir iş yükünü ağa katan pod ek açıklamaları. */}}
+{{- define "finflow.meshAnnotations" -}}
+{{- if .Values.mesh.linkerd }}
+linkerd.io/inject: enabled
+{{- end }}
+{{- end }}
+
 {{- define "finflow.securityContext" -}}
 securityContext:
   runAsNonRoot: true

@@ -230,3 +230,9 @@ podDisruptionBudget:
 
 networkPolicy:
   enabled: true
+
+# Service mesh: Linkerd proxies give every app pod a workload identity and encrypt pod-to-pod traffic with mutual TLS
+# (ADR-0014). Needs Linkerd in the cluster. Jobs are not meshed (a proxy would keep them from completing).
+# Servis ağı: Linkerd vekilleri pod'lar arası trafiği karşılıklı TLS ile şifreler. Kümede Linkerd gerekir.
+mesh:
+  linkerd: false

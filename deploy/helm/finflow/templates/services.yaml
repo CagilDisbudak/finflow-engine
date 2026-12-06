@@ -45,8 +45,13 @@ spec:
         prometheus.io/port: {{ ternary $svc.port 9100 (eq $role "api") | quote }}
         prometheus.io/path: /metrics
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") $ | sha256sum | trunc 16 }}
+        {{- include "finflow.meshAnnotations" $ | nindent 8 }}
     spec:
       {{- include "finflow.pullSecrets" $ | nindent 6 }}
+      # One identity per service (also the mTLS identity in the mesh); the apps never call the Kubernetes API.
+      # Servis başına bir kimlik (ağdaki mTLS kimliği de); uygulamalar Kubernetes API'sini çağırmaz.
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
       terminationGracePeriodSeconds: 30
       securityContext: { fsGroup: 10001 }
       containers:
@@ -78,6 +83,13 @@ spec:
           resources: {{- toYaml (default $.Values.defaults.resources $svc.resources) | nindent 12 }}
           {{- include "finflow.securityContext" $ | nindent 10 }}
 {{- end }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels: {{- include "finflow.labels" $ | nindent 4 }}
+automountServiceAccountToken: false
 ---
 apiVersion: v1
 kind: Service

@@ -66,7 +66,7 @@ paranın kaybolmadığını ya da yoktan var olmadığını doğrulamanızı sa�
 | **Tutarlılık** | Satır kilitleri, CHECK kısıtları, benzersiz işlem kimlikleri – eşzamanlılık testleri çift harcama olmadığını kanıtlar |
 | **Dolandırıcılık** | 7 davranışsal kural + sentetik veriyle eğitilmiş Isolation Forest, risk seviyeleri, manuel inceleme, isteğe bağlı LLM açıklaması |
 | **Mutabakat** | 8 periyodik kontrol: defter ↔ hesap bakiyeleri, olay kaynaklı model ↔ hesap servisi, bekleyen ödemeler, takılı sagalar, outbox birikimi, süresi dolmuş rezervasyonlar … |
-| **Güvenlik** | RS256 JWT + yenileme rotasyonu, OIDC tek oturum açma (Authorization Code + PKCE; yerelde Dex), servis bazlı politikalı ve rotasyonlu Vault gizli bilgileri, RBAC (5 rol) + nesne düzeyi yetkilendirme, hız sınırlama, denetim kaydı, veri maskeleme |
+| **Güvenlik** | RS256 JWT + yenileme rotasyonu, OIDC tek oturum açma (Authorization Code + PKCE; yerelde Dex), servis bazlı politikalı ve rotasyonlu Vault gizli bilgileri, Kubernetes'te servisler arası mTLS (Linkerd), RBAC (5 rol) + nesne düzeyi yetkilendirme, hız sınırlama, denetim kaydı, veri maskeleme |
 | **Gözlemlenebilirlik** | Korelasyon kimlikli yapılandırılmış JSON loglar, OpenTelemetry → Jaeger, Prometheus metrikleri, Grafana panosu, uyarı kuralları |
 | **Hata laboratuvarı** | Otomatik doğrulamalı 11 senaryo (çökme, defter kesintisi, Kafka kesintisi, yinelenen mesaj, zaman aşımı, saga hatası …) |
 | **Arayüz** | React + TypeScript + Tailwind + shadcn/ui, açık ve koyu tema, tamamen **Türkçe ve İngilizce** |
@@ -539,6 +539,7 @@ ortam değişkenlerinden gizli bilgiler, Kubernetes NetworkPolicy'leri, root olm
 | Yerel Dex üzerinden tek oturum açma (gerçek giriş formu, tekrar kullanım, yanlış parola) | `make sso-check` |
 | Vault'tan gizli bilgiler: başlat, yalıtımı doğrula, parolaları yenile, geri dön | `make vault-up`, `make vault-check`, `make vault-rotate`, `make vault-down` |
 | kind üzerinde üretim profili (CloudNativePG + Strimzi), ardından uçtan uca testler | `make k8s-kind`, `make k8s-kind-test`, `make k8s-kind-down` |
+| Aynısı Linkerd ağıyla; vekil metriklerinden servisler arası mTLS kanıtı | `make k8s-kind-mesh`, `make k8s-kind-mtls` |
 | Yük testleri (Locust) | `make load-100`, `make load-500`, `make load-1000` |
 
 Kapsam: birim, entegrasyon, API, saga telafisi, outbox, yinelenen olaylar, idempotency, eşzamanlılık / çift harcama,
@@ -580,7 +581,7 @@ scripts/              seed, uçtan uca kontroller, hata senaryoları, k8s ürete
 - [x] Kur teklifli çok para birimli transferler ve kur farkı kayıtları
 - [x] Oku-işle-yaz tüketicileri için Kafka transaction'ları; şema kaydı (Karapace ile JSON Schema – Avro/Protobuf bilinçli olarak kullanılmadı, bkz. ADR-0009)
 - [ ] Kiracı bazlı bölümleme ve parçalanmış defterler
-- [ ] mTLS servis ağı, Vault tabanlı gizli bilgiler, OIDC girişi
+- [x] mTLS servis ağı (Linkerd), Vault tabanlı gizli bilgiler, OIDC girişi (ADR-0012 – 0014)
 - [x] Anlık görüntülü olay kaynaklı okuma modelleri; alternatif outbox aktarıcısı olarak CDC (Debezium) (ADR-0010)
 - [x] CI'da gerçek ağ hatalarıyla (Toxiproxy) kaos deneyleri
 - [x] Helm şeması ve Strimzi / CloudNativePG üretim profili, servis başına ayrı PostgreSQL (ADR-0011)

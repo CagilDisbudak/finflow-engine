@@ -92,9 +92,13 @@ Açıklama: `[x]` tamamlandı ve test edildi · `[~]` uygulandı, kısmen doğru
       `make vault-rotate` (8 DB roles + internal token), `vault-down`, External Secrets in the chart; vault-check
       17/17, e2e 39/39 with Vault and after rotation (ADR-0013) / Vault'tan gizli bilgiler
 
+- [x] mTLS with Linkerd: chart `mesh.linkerd`, one ServiceAccount (= mesh identity) per service, jobs unmeshed;
+      kind + Linkerd edge-26.12.1: 22 meshed pods, proxy metrics show tls="true" with per-service client ids,
+      e2e through the mesh (ADR-0014) / Linkerd ile mTLS
+
 ## Phase 10 – Documentation & GitHub / Dokümantasyon ve GitHub
 - [x] README (EN) + README.tr.md, diagrams, demo walkthrough, screenshots
-- [x] ADRs 0001–0013 (EN + TR)
+- [x] ADRs 0001–0014 (EN + TR)
 - [x] CONTRIBUTING, SECURITY, LICENSE (MIT), roadmap
 - [x] GitHub Actions CI, Makefile, `.env.example`, Kubernetes manifests (Kustomize, generated)
 
