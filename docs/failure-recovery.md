@@ -38,8 +38,41 @@ respond after 3 s; the client gives up after 1 s (simulated timeout) although th
 (A = 800, B = 200). 8. The trial balance stays balanced. 9. The payment's status history, saga steps, Kafka
 events (Event Explorer, filter by correlation id) and audit log show the complete workflow.
 
+## 4. Runbook: outbox rows that became FAILED / Runbook: FAILED olan outbox satırları
+A row turns `FAILED` after 20 publish attempts (≈ 15 min of backoff) – in practice only during a long broker outage.
+Reconciliation reports it (`outbox_backlog`, severity HIGH) on every run until an operator decides. **Never decide
+by event type alone – check what the row's payment / saga actually reached:**
+
+```bash
+# list (dry run is the default for every command; nothing changes without --apply)
+docker compose exec orchestrator-worker python -m finflow_common.outbox.admin list
+```
+
+| Situation | Decision | Command |
+|---|---|---|
+| The effect is still missing (e.g. a status command the payment never applied, a notification never sent) | **requeue** – consumers are idempotent, and the relay holds back later rows of the same key until it is published | `… admin requeue --ids <ids> --apply` |
+| The effect already happened through a resend with a new event id (saga completed, ledger posted, reservation captured, later saga state projected) | **discard** – re-publishing would deliver a stale command | `… admin discard --ids <ids> --reason "<why>" --apply` |
+
+`discard` sets `DISCARDED` and keeps the original error behind the reason in `last_error`; both commands log an
+audit line (`outbox_rows_discarded` / `outbox_rows_requeued`).
+
+**Worked example (2026-12-06).** While the Docker VM ran out of memory Kafka was OOM-killed 16 times; 30
+orchestrator rows became `FAILED`. Checking every row against the payment, ledger, account and notification
+databases showed: 26 were superseded (their sagas had completed through resends) → discarded; 2 `PAYMENT_COMPLETED`
+notifications had never been sent → requeued; and 2 payments were stuck in `FRAUD_CHECK` although their sagas,
+ledger postings and captures were complete, because their `FUNDS_RESERVED` command had failed while the later
+`PROCESSING`/`COMPLETED` commands were published and rejected as invalid transitions (DLQ). The failed command was
+requeued and the two later ones re-published in order → both payments `COMPLETED`, money unchanged. The relay now
+holds back later rows of a key whose earlier row is still in backoff, which prevents this situation.
+
 ## Türkçe özet
 Yukarıdaki tablo her hata türünde sistemin davranışını, kurtarma yolunu ve paraya etkisini gösterir. Temel ilke:
 para hareketini doğrudan etkileyen her adım tek bir veritabanı işleminde atomiktir; servisler arası adımlar
 outbox, idempotent tüketiciler ve kalıcı saga durumu sayesinde kesintiden sonra kaldığı yerden devam eder. Hiçbir
 kesinti para kaybına veya çift transfere yol açmaz; en kötü durumda gecikme olur ve mutabakat bunu raporlar.
+
+**FAILED outbox satırları (runbook):** Uzun bir broker kesintisinde 20 denemeden sonra satır `FAILED` olur ve
+mutabakat bunu her çalıştırmada raporlar. Karar olay türüne göre değil, ödemenin/saganın gerçekte ulaştığı duruma
+göre verilir: etki hâlâ eksikse `requeue` (tüketiciler idempotenttir), etki yeniden gönderimle zaten gerçekleştiyse
+`discard` (gerekçe zorunlu). Tüm komutlar `--apply` verilmedikçe önizlemedir:
+`docker compose exec orchestrator-worker python -m finflow_common.outbox.admin list`.

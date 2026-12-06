@@ -64,6 +64,7 @@ def outbox_stats(service: str) -> dict[str, Any]:
         "pending": counts.get("PENDING", 0),
         "failed": counts.get("FAILED", 0),
         "published": counts.get("PUBLISHED", 0),
+        "discarded": counts.get("DISCARDED", 0),
         "oldest_pending_age_seconds": round(age, 3),
     }
 

@@ -199,3 +199,35 @@ def test_later_event_of_a_key_waits_while_an_earlier_one_backs_off(session_facto
     assert relay.run_once() == 2
     assert [m.key for m in producer.messages] == ["k2", "k1", "k1"]
     assert [m.ref for m in producer.messages[1:]] == sorted(m.ref for m in producer.messages[1:])
+
+
+def test_operator_discard_and_requeue_only_touch_failed_rows(session_factory):
+    """Superseded FAILED rows can be discarded (dry run by default) and stop counting as failed.
+
+    Gereksiz hale gelmiş FAILED satırlar atılabilir (varsayılan önizleme) ve artık hata sayılmaz."""
+    from finflow_common.outbox import admin
+
+    with session_factory() as s, s.begin():
+        for i in range(4):
+            messaging.add(s, _event(i))
+    with session_factory() as s, s.begin():
+        rows = s.execute(select(messaging.OutboxMessage).order_by(messaging.OutboxMessage.id)).scalars().all()
+        for r in rows[:3]:
+            r.status, r.attempts, r.last_error = "FAILED", 20, "Local: Message timed out"
+        ids = [r.id for r in rows]
+    engine = session_factory.kw["bind"]
+
+    assert [r["id"] for r in admin.list_failed(engine)] == ids[:3]
+    assert admin.discard_failed(engine, "superseded by resends", ids=ids[:2]) == ids[:2]  # dry run
+    with session_factory() as s:
+        assert messaging.stats(s)["failed"] == 3
+    with pytest.raises(ValueError):
+        admin.discard_failed(engine, "  ", apply=True)
+
+    assert admin.discard_failed(engine, "superseded by resends", ids=ids[:2] + [ids[3]], apply=True) == ids[:2]
+    assert admin.requeue_failed_rows(engine, apply=True) == [ids[2]]
+    with session_factory() as s:
+        stats = messaging.stats(s)
+        assert stats["failed"] == 0 and stats["discarded"] == 2 and stats["pending"] == 2
+        first = s.get(messaging.OutboxMessage, ids[0])
+        assert first.status == "DISCARDED" and first.last_error.startswith("discarded by operator: superseded")

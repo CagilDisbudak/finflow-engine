@@ -11,6 +11,7 @@ class OutboxMessage(models.Model):
         PENDING = "PENDING"
         PUBLISHED = "PUBLISHED"
         FAILED = "FAILED"
+        DISCARDED = "DISCARDED"  # operator decided the event is superseded / operatör: artık gereksiz
 
     id = models.BigAutoField(primary_key=True)
     event_id = models.UUIDField(unique=True)
