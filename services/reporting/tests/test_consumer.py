@@ -179,3 +179,31 @@ def test_consumer_runner_factory_builds_without_broker():
         assert runner.processor.group_id == "reporting-service"
     finally:
         runner._consumer.close()
+
+
+def test_batch_transaction_isolates_a_bad_message_and_deduplicates():
+    """Batch mode: one outer transaction, one savepoint per event – a schema-invalid event is dead-lettered and
+    rolled back alone, a duplicate in the same batch is skipped, the good events are projected.
+
+    Toplu mod: kötü olay tek başına geri alınır, aynı partideki tekrar atlanır, iyi olaylar yansıtılır."""
+    from events.management.commands.run_worker import batch_transaction
+
+    producer = InMemoryProducer()
+    processor = build_processor(producer)
+    a, b = uuid.uuid4(), uuid.uuid4()
+    env_a = payment_requested(a, initiator=uuid.uuid4(), src=uuid.uuid4(), dst=uuid.uuid4())
+    env_b = payment_requested(b, initiator=uuid.uuid4(), src=uuid.uuid4(), dst=uuid.uuid4())
+    bad = json.loads(payment_status(uuid.uuid4(), None, "CREATED", initiator=uuid.uuid4(), src=None, dst=None,
+                                    changed_at=at(0)).to_json())
+    bad["payload"]["amount"] = 12.5
+    with batch_transaction():
+        outcomes = [
+            processor.process("payment.requested", str(a), env_a.to_bytes(), [], 0, 1),
+            processor.process("payment.status_changed", "x", json.dumps(bad).encode(), [], 0, 2),
+            processor.process("payment.requested", str(b), env_b.to_bytes(), [], 0, 3),
+            processor.process("payment.requested", str(a), env_a.to_bytes(), [], 0, 1),  # redelivery
+        ]
+    assert outcomes == [Outcome.PROCESSED, Outcome.DEAD_LETTERED, Outcome.PROCESSED, Outcome.PROCESSED]
+    assert set(PaymentFact.objects.values_list("pk", flat=True)) == {a, b}
+    assert EventLog.objects.filter(event_id=env_a.event_id).count() == 1 and EventLog.objects.count() == 2
+    assert [m.topic for m in producer.messages] == ["dlq.reporting-service"]

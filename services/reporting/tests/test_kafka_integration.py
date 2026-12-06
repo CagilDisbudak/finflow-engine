@@ -70,3 +70,50 @@ def test_consumer_runner_logs_message_from_real_broker(kafka_topic):
     row = EventLog.objects.get(event_id=env.event_id)
     assert row.topic == kafka_topic and row.partition == 0 and row.offset == 0
     assert row.event_type == "customer.registered" and row.headers["event_type"] == "customer.registered"
+
+
+def test_batch_runner_consumes_from_real_broker_and_commits_offsets(kafka_topic):
+    """Batch mode against a real broker: 5 events in one transaction, offset 5 committed afterwards."""
+    from confluent_kafka import Consumer, TopicPartition
+
+    from events.management.commands.run_worker import batch_transaction
+
+    group = f"reporting-it-batch-{uuid.uuid4().hex[:8]}"
+    events = [new_event("customer.registered", {"customer_id": uuid.uuid4(), "registered_at": datetime.now(UTC)},
+                        producer="identity-service", key=f"k{i}") for i in range(5)]
+    producer = KafkaProducer(settings.KAFKA_BOOTSTRAP_SERVERS, client_id="reporting-it-batch")
+    for env in events:
+        producer.publish(kafka_topic, env.key, env.to_bytes(), env.kafka_headers())
+    producer.close()
+
+    processor = ReportingMessageProcessor(service="reporting-service", group_id=group,
+                                          handlers=_CatchAllHandlers(handle_event), producer=InMemoryProducer())
+    runner = KafkaConsumerRunner(bootstrap_servers=settings.KAFKA_BOOTSTRAP_SERVERS, group_id=group,
+                                 topics=[kafka_topic], processor=processor, poll_timeout=0.5,
+                                 batch_size=50, batch_transaction=batch_transaction)
+    original, done = processor.process, []
+
+    def process_and_count(*args, **kwargs):
+        outcome = original(*args, **kwargs)
+        done.append(outcome)
+        if len(done) == len(events):
+            runner.stop_event.set()
+        return outcome
+
+    processor.process = process_and_count  # type: ignore[method-assign]
+    guard = threading.Timer(45, runner.stop_event.set)
+    guard.start()
+    try:
+        runner.run()
+    finally:
+        guard.cancel()
+    assert EventLog.objects.filter(event_id__in=[e.event_id for e in events]).count() == 5
+    probe = Consumer({"bootstrap.servers": settings.KAFKA_BOOTSTRAP_SERVERS, "group.id": group})
+    try:
+        [committed] = probe.committed([TopicPartition(kafka_topic, 0)], timeout=10)
+        assert committed.offset == 5
+    finally:
+        probe.close()
+        from confluent_kafka.admin import AdminClient
+
+        AdminClient({"bootstrap.servers": settings.KAFKA_BOOTSTRAP_SERVERS}).delete_consumer_groups([group])

@@ -5,12 +5,13 @@ Kafka tüketicisi (tüm topic'ler + DLQ'lar) ve outbox relay'i çalıştırır.
 
 from __future__ import annotations
 
+import contextlib
 import threading
 from typing import Any
 
 from django.conf import settings
 from django.core.management.base import BaseCommand
-from django.db import connection
+from django.db import connection, transaction
 
 from finflow_common.chaos import Chaos
 from finflow_common.logging import get_logger
@@ -25,6 +26,17 @@ from events.consumers import build_processor, recycle_connections, subscribed_to
 log = get_logger(__name__)
 
 
+@contextlib.contextmanager
+def batch_transaction() -> Any:
+    """One transaction per batch; every event's own ``atomic`` block becomes a savepoint.
+
+    Parti başına tek işlem; her olayın kendi ``atomic`` bloğu savepoint olur (N olay → tek commit).
+    """
+    recycle_connections()
+    with transaction.atomic():
+        yield
+
+
 def make_consumer_runner() -> KafkaConsumerRunner:
     producer = KafkaProducer(settings.KAFKA_BOOTSTRAP_SERVERS, client_id=f"{settings.SERVICE_NAME}-consumer",
                              service=settings.SERVICE_NAME)
@@ -33,6 +45,8 @@ def make_consumer_runner() -> KafkaConsumerRunner:
         group_id=settings.CONSUMER_GROUP,
         topics=subscribed_topics(),
         processor=build_processor(producer),
+        batch_size=settings.CONSUMER_BATCH_SIZE,
+        batch_transaction=batch_transaction,
     )
 
 

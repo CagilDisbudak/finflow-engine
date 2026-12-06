@@ -265,6 +265,11 @@ Kafka headers mirror `event_type`, `schema_version`, `correlation_id`, plus W3C 
   With several worker replicas only one relay publishes at a time (`pg_try_advisory_xact_lock` per service),
   so batches never overlap and a later event of a payment cannot overtake an earlier one; a replica whose
   broker connection fails backs off so a healthy replica takes over.
+* Batch mode (reporting projection only, `CONSUMER_BATCH_SIZE`, default 200): up to N messages are handled in one
+  outer transaction where every handler's own block is a savepoint – one commit for N events, a failing event
+  rolls back only its savepoint and goes to the retry topic, offsets are committed after the batch commit.
+  Financial consumers (account, ledger, payment, orchestrator) keep one transaction per message so that row locks
+  are held as briefly as possible.
 * Consumers: manual commit **after** the handler's DB transaction commits → at-least-once delivery.
 * Idempotent consumers: each handler runs `INSERT INTO processed_events(consumer, event_id) … ON
   CONFLICT DO NOTHING` inside its business transaction; duplicates are skipped and acknowledged.
@@ -458,7 +463,9 @@ finflow-engine/
   denemeden sonra DLQ'ya gider.
 * **Ölçekleme:** Worker'lar yatay ölçeklenir (`<SERVİS>_WORKER_REPLICAS`, topic başına 6 partition'a kadar).
   Tüketiciler `range` atamasıyla her topic'i kopyalara eşit böler; outbox relay'lerinden aynı anda yalnızca biri
-  yayımlar (servis başına işlem kapsamlı advisory lock), böylece anahtar bazlı sıralama korunur.
+  yayımlar (servis başına işlem kapsamlı advisory lock), böylece anahtar bazlı sıralama korunur. Raporlama
+  projeksiyonu mesajları toplu işler (`CONSUMER_BATCH_SIZE`, varsayılan 200: N olay için tek commit, her olay bir
+  savepoint); finansal tüketiciler mesaj başına tek işlemde kalır.
 * **Tutarlılık sınırları:** Defter kaydı, rezervasyon/tahsil, ödeme oluşturma ve saga durumu kendi
   veritabanlarında güçlü (atomik) tutarlılığa sahiptir; servisler arası akış, raporlar, bildirimler ve
   projeksiyonlar nihai (eventual) tutarlıdır.

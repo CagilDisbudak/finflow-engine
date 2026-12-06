@@ -150,6 +150,9 @@ FINFLOW_INTERNAL_API_TOKEN = env("INTERNAL_API_TOKEN", "change-me-internal-token
 # --------------------------------------------------------------------------------------------------
 KAFKA_BOOTSTRAP_SERVERS = env("KAFKA_BOOTSTRAP_SERVERS", "localhost:19094")
 KAFKA_MAX_RETRIES = env_int("KAFKA_MAX_RETRIES", 5)
+# Projection messages handled per database transaction (1 = one transaction per message).
+# Veritabanı işlemi başına işlenen projeksiyon mesajı (1 = mesaj başına bir işlem).
+CONSUMER_BATCH_SIZE = env_int("CONSUMER_BATCH_SIZE", 200)
 KAFKA_LAG_CACHE_SECONDS = env_int("KAFKA_LAG_CACHE_SECONDS", 10)
 KAFKA_LAG_TIMEOUT_SECONDS = float(env("KAFKA_LAG_TIMEOUT_SECONDS", "2.0") or 2.0)
 CHAOS_ENABLED = env_bool("CHAOS_ENABLED", False)

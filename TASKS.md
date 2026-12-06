@@ -59,8 +59,10 @@ Açıklama: `[x]` tamamlandı ve test edildi · `[~]` uygulandı, kısmen doğru
       `range` partition assignment, single-active outbox relay (advisory lock) with per-key order kept after broker
       outages, relay backoff, lighter Kafka healthcheck, WAL tuning – 39.6 → 66.4 completed TPS (+68 %), see
       benchmarks "Settlement pipeline scaling" / ödeme hattı ölçeklendi
-- [ ] Next throughput step: handler batching (several messages per transaction), batched reporting projection,
-      separate PostgreSQL instances per service in a production profile (Postgres is the next shared bottleneck)
+- [~] Handler batching: the reporting projection now handles up to 200 events per transaction (savepoint per event,
+      offsets after commit; unit + real-broker tests) – **throughput effect not yet measured** (`make pipeline-bench`
+      with `REPORTING_CONSUMER_BATCH_SIZE=1` vs `200`) / toplu işleme uygulandı, etkisi henüz ölçülmedi
+- [ ] Separate PostgreSQL instances per service in a production profile (Postgres is the next shared bottleneck)
 
 ## Phase 10 – Documentation & GitHub / Dokümantasyon ve GitHub
 - [x] README (EN) + README.tr.md, diagrams, demo walkthrough, screenshots
@@ -83,3 +85,5 @@ Açıklama: `[x]` tamamlandı ve test edildi · `[~]` uygulandı, kısmen doğru
 | 2026-12-06 | Worker replicas via compose `deploy.replicas`; consumers use the `range` assignor (cooperative-sticky left a hot topic on one replica). |
 | 2026-12-06 | Outbox relay is single-active per service (transaction-scoped advisory lock) and holds back later rows of a key whose earlier row is in backoff – per-key order beats parallel publishing; one relay publishes several hundred msg/s. |
 | 2026-12-06 | Default replicas stay at 1 (memory: ~150 MB per worker); `make up-scaled` for 3/3/2/2. |
+| 2026-12-06 | Batch mode only for the reporting projection; financial consumers keep one transaction per message (short row locks, no cross-batch deadlocks). Offsets: auto-store off, explicit commit after the DB commit, synchronous commit of processed offsets on shutdown, revoked partitions forgotten. |
+| 2026-12-06 | FAILED outbox rows are resolved by an operator (`finflow_common.outbox.admin`: requeue or discard with reason, dry run by default) – never automatically. |

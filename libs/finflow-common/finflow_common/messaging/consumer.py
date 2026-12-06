@@ -211,6 +211,8 @@ class KafkaConsumerRunner:
         processor: MessageProcessor,
         poll_timeout: float = 1.0,
         extra_config: dict[str, Any] | None = None,
+        batch_size: int = 1,
+        batch_transaction: Callable[[], Any] | None = None,
     ) -> None:
         from confluent_kafka import Consumer
 
@@ -218,6 +220,9 @@ class KafkaConsumerRunner:
             "bootstrap.servers": bootstrap_servers,
             "group.id": group_id,
             "enable.auto.commit": False,
+            # Offsets are committed explicitly after the DB commit; never let a consumed-but-rolled-back message's
+            # offset be stored and flushed by the final commit. / Geri alınan mesajın ofseti asla saklanmaz.
+            "enable.auto.offset.store": False,
             "auto.offset.reset": "earliest",
             # "range" splits *every topic* evenly across the replicas of a group (6 partitions / 3 workers = 2 each).
             # cooperative-sticky only balances the total count, which left a hot topic entirely on one replica.
@@ -232,7 +237,16 @@ class KafkaConsumerRunner:
         self.topics = sorted(set(topics + [processor.retry_topic]))
         self.processor = processor
         self.poll_timeout = poll_timeout
+        # Batch mode: up to ``batch_size`` messages are handled inside ONE outer transaction (e.g. Django's
+        # ``transaction.atomic`` – every handler's own atomic block becomes a savepoint), so N messages cost one
+        # commit/fsync instead of N. A failing message still rolls back only its savepoint and goes to the retry
+        # topic. Use it for projections, not for handlers that hold financial row locks.
+        # Toplu mod: en fazla ``batch_size`` mesaj TEK dış işlemde işlenir (her handler'ın bloğu savepoint olur);
+        # N mesaj için tek commit. Finansal satır kilidi tutan handler'lar için değil, projeksiyonlar için.
+        self.batch_size = max(1, batch_size)
+        self.batch_transaction = batch_transaction
         self._paused: dict[tuple[str, int], float] = {}
+        self._done: dict[tuple[str, int], int] = {}  # next offset to commit per partition (after DB commit)
         self.stop_event = threading.Event()
 
     def install_signal_handlers(self) -> None:
@@ -243,8 +257,11 @@ class KafkaConsumerRunner:
     def run(self) -> None:
         from confluent_kafka import KafkaException, TopicPartition
 
-        self._consumer.subscribe(self.topics)
-        log.info("consumer_started", group=self.processor.group_id, topics=self.topics)
+        self._consumer.subscribe(self.topics, on_revoke=self._forget_revoked)
+        log.info("consumer_started", group=self.processor.group_id, topics=self.topics, batch_size=self.batch_size)
+        if self.batch_size > 1 and self.batch_transaction is not None:
+            self._run_batches(TopicPartition, KafkaException)
+            return
         try:
             while not self.stop_event.is_set():
                 self._resume_due(TopicPartition)
@@ -270,6 +287,7 @@ class KafkaConsumerRunner:
                     # redelivery that the idempotent handler skips) but no broker round trip per message.
                     # DB commit sonrası asenkron ofset: yine en az bir kez; mesaj başına broker gidiş-dönüşü yok.
                     self._consumer.commit(message=msg, asynchronous=True)
+                    self._done[(msg.topic(), msg.partition())] = msg.offset() + 1
                 except (KafkaException, Exception) as exc:
                     # Retry/DLQ publish failed: rewind so the message is re-processed later.
                     log.error("consumer_processing_error", error=str(exc), topic=msg.topic())
@@ -279,10 +297,89 @@ class KafkaConsumerRunner:
         finally:
             log.info("consumer_stopping", group=self.processor.group_id)
             try:
+                self._commit_done_sync()
+                self._consumer.close()
+            finally:
+                self.processor.producer.close()
+
+    def _forget_revoked(self, _consumer: Any, partitions: list[Any]) -> None:
+        """Never commit offsets of partitions another replica now owns. / Başka kopyaya geçen partition unutulur."""
+        for tp in partitions:
+            self._done.pop((tp.topic, tp.partition), None)
+
+    def _commit_done_sync(self) -> None:
+        """Synchronously commit the last processed offsets on shutdown (async commits may still be in flight).
+
+        Kapanışta son işlenen ofsetleri senkron commit eder (asenkron commit'ler henüz gönderilmemiş olabilir)."""
+        if not self._done:
+            return
+        from confluent_kafka import TopicPartition
+
+        try:
+            self._consumer.commit(
+                offsets=[TopicPartition(t, p, o) for (t, p), o in self._done.items()], asynchronous=False
+            )
+        except Exception as exc:  # the broker may already be gone; at-least-once covers it
+            log.warning("consumer_final_commit_failed", error=str(exc))
+
+    def _run_batches(self, topic_partition_cls: Any, kafka_exception: type[Exception]) -> None:
+        assert self.batch_transaction is not None
+        try:
+            while not self.stop_event.is_set():
+                self._resume_due(topic_partition_cls)
+                msgs = self._consumer.consume(num_messages=self.batch_size, timeout=self.poll_timeout)
+                if not msgs:
+                    continue
+                batch = []
+                held: set[tuple[str, int]] = set()  # partitions rewound because a retry is not due yet
+                for msg in msgs:
+                    if msg.error():
+                        log.warning("consumer_error", error=str(msg.error()))
+                        continue
+                    tp_key = (msg.topic(), msg.partition())
+                    if tp_key in held:
+                        continue  # later offsets of a paused partition are re-read after the pause
+                    if msg.topic() == self.processor.retry_topic:
+                        not_before = float(_header(msg.headers() or [], "x-not-before") or 0)
+                        if not_before > time.time():
+                            tp = topic_partition_cls(msg.topic(), msg.partition(), msg.offset())
+                            self._consumer.pause([tp])
+                            self._consumer.seek(tp)
+                            self._paused[tp_key] = not_before
+                            held.add(tp_key)
+                            continue
+                    batch.append(msg)
+                if not batch:
+                    continue
                 try:
-                    self._consumer.commit(asynchronous=False)  # flush the last processed offsets
-                except Exception:
-                    pass
+                    with self.batch_transaction():
+                        for msg in batch:
+                            key = msg.key().decode() if msg.key() else None
+                            self.processor.process(msg.topic(), key, msg.value(), msg.headers() or [],
+                                                   msg.partition(), msg.offset())
+                    # Offsets only after the batch transaction committed (still at-least-once).
+                    # Ofsetler yalnızca toplu işlem commit edildikten sonra (yine en az bir kez).
+                    last: dict[tuple[str, int], int] = {}
+                    for msg in batch:
+                        last[(msg.topic(), msg.partition())] = msg.offset() + 1
+                    self._consumer.commit(
+                        offsets=[topic_partition_cls(t, p, o) for (t, p), o in last.items()], asynchronous=True
+                    )
+                    self._done.update(last)
+                except (kafka_exception, Exception) as exc:
+                    # The whole batch is rolled back: rewind every partition to its first message of the batch.
+                    # Tüm parti geri alındı: her partition partinin ilk mesajına geri sarılır.
+                    log.error("consumer_batch_error", error=str(exc), size=len(batch))
+                    first: dict[tuple[str, int], int] = {}
+                    for msg in batch:
+                        first.setdefault((msg.topic(), msg.partition()), msg.offset())
+                    for (t, p), o in first.items():
+                        self._consumer.seek(topic_partition_cls(t, p, o))
+                    time.sleep(1.0)
+        finally:
+            log.info("consumer_stopping", group=self.processor.group_id)
+            try:
+                self._commit_done_sync()
                 self._consumer.close()
             finally:
                 self.processor.producer.close()

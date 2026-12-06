@@ -124,6 +124,14 @@ PostgreSQL instance that hosts all eight service databases is becoming the share
 batching (several messages per transaction), batching the reporting projection (it lags by 65–98 k messages under a
 burst, outside the critical path), and separate database instances per service in a production profile.
 
+## Handler batching (2026-12-06) – not measured yet / henüz ölçülmedi
+The reporting projection – the largest consumer (every topic, up to ~1,560 msg/s and 65–98 k messages behind
+during a burst) – now handles up to 200 events per database transaction (`REPORTING_CONSUMER_BATCH_SIZE`), turning
+up to 200 commits into one. Correctness is covered by unit tests and a real-broker test; the throughput effect has
+**not** been measured yet (the machine was shared with other stacks). To measure: run `make pipeline-bench` once
+with `REPORTING_CONSUMER_BATCH_SIZE=1` and once with the default and compare completed TPS, reporting lag and
+Postgres CPU. No number is published until then.
+
 ## Türkçe özet
 Tek bir dizüstü bilgisayarda (Docker VM başka bir yığınla paylaşımlı) 100 kullanıcıda %0 hata, p95 16 ms ve saniyede
 16 tamamlanan transfer ölçüldü. 500 kullanıcıda outbox relay darboğazı bulundu ve giderildi: hata oranı %0,5'ten
