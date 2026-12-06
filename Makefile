@@ -3,7 +3,7 @@ SHELL := /bin/bash
 PY := .venv/bin/python
 SERVICES := identity account payment orchestrator ledger fraud notification reporting gateway
 
-.PHONY: up-scaled pipeline-bench load-prepare help up down logs ps seed venv test test-% lint fmt frontend-test k8s topics e2e load-100 load-500 load-1000 clean chaos-kafka-stop chaos-kafka-start
+.PHONY: chaos-up chaos-network up-scaled pipeline-bench load-prepare help up down logs ps seed venv test test-% lint fmt frontend-test k8s topics e2e load-100 load-500 load-1000 clean chaos-kafka-stop chaos-kafka-start
 
 help: ## Show targets / Hedefleri göster
 	@grep -E '^[a-zA-Z0-9_%-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -59,6 +59,12 @@ e2e: ## End-to-end checks against the running stack / Çalışan sisteme uçtan 
 
 up-scaled: ## Start with more worker replicas (needs ~1 GB more RAM) / Daha fazla worker kopyasıyla başlat
 	FRAUD_WORKER_REPLICAS=3 ORCHESTRATOR_WORKER_REPLICAS=3 ACCOUNT_WORKER_REPLICAS=2 PAYMENT_WORKER_REPLICAS=2 docker compose up -d
+
+chaos-up: ## Start the stack behind Toxiproxy / Sistemi Toxiproxy arkasında başlat
+	docker compose -f docker-compose.yml -f docker-compose.chaos.yml up -d --build
+
+chaos-network: ## Run the Toxiproxy network-fault scenarios / Ağ hatası senaryolarını çalıştır
+	$(PY) scripts/network_chaos.py
 
 pipeline-bench: ## Measure settlement throughput (3,000 transfers) / Ödeme hattı hızını ölç
 	$(PY) loadtest/pipeline_bench.py --transfers 3000 --label manual

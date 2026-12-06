@@ -1,0 +1,5 @@
+[
+  {"name": "ledger_db", "listen": "0.0.0.0:25432", "upstream": "postgres:5432", "enabled": true},
+  {"name": "payment_db", "listen": "0.0.0.0:25433", "upstream": "postgres:5432", "enabled": true},
+  {"name": "account_api", "listen": "0.0.0.0:28802", "upstream": "account:8802", "enabled": true}
+]

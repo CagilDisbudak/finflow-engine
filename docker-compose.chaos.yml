@@ -1,0 +1,42 @@
+# Network chaos profile: real TCP faults with Toxiproxy (latency, outages, timeouts, connection resets).
+# Ağ kaos profili: Toxiproxy ile gerçek TCP hataları (gecikme, kesinti, zaman aşımı, bağlantı sıfırlama).
+#
+#   docker compose -f docker-compose.yml -f docker-compose.chaos.yml up -d --build
+#   .venv/bin/python scripts/network_chaos.py          # or: make chaos-network
+#
+# The ledger and payment services (API + worker) reach PostgreSQL – and payment reaches the account service –
+# through the proxy; everything else is unchanged. Toxiproxy's API: http://localhost:18474
+services:
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.12.0
+    command: ["-host=0.0.0.0", "-config=/config/toxiproxy.json"]
+    volumes: ["./infra/toxiproxy/toxiproxy.json:/config/toxiproxy.json:ro"]
+    ports: ["127.0.0.1:18474:8474"]
+    restart: unless-stopped
+    networks: [finflow]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  ledger:
+    depends_on: { toxiproxy: { condition: service_started } }
+    environment:
+      DATABASE_URL: postgresql+psycopg://ledger_svc:${LEDGER_DB_PASSWORD:-ledger-local-pw}@toxiproxy:25432/finflow_ledger
+  ledger-worker:
+    depends_on: { toxiproxy: { condition: service_started } }
+    environment:
+      DATABASE_URL: postgresql+psycopg://ledger_svc:${LEDGER_DB_PASSWORD:-ledger-local-pw}@toxiproxy:25432/finflow_ledger
+  payment:
+    depends_on: { toxiproxy: { condition: service_started } }
+    environment:
+      DATABASE_URL: postgresql+psycopg://payment_svc:${PAYMENT_DB_PASSWORD:-payment-local-pw}@toxiproxy:25433/finflow_payment
+      ACCOUNT_SERVICE_URL: http://toxiproxy:28802
+  payment-worker:
+    depends_on: { toxiproxy: { condition: service_started } }
+    environment:
+      DATABASE_URL: postgresql+psycopg://payment_svc:${PAYMENT_DB_PASSWORD:-payment-local-pw}@toxiproxy:25433/finflow_payment
+      ACCOUNT_SERVICE_URL: http://toxiproxy:28802
+  payment-celery:
+    depends_on: { toxiproxy: { condition: service_started } }
+    environment:
+      DATABASE_URL: postgresql+psycopg://payment_svc:${PAYMENT_DB_PASSWORD:-payment-local-pw}@toxiproxy:25433/finflow_payment
+      ACCOUNT_SERVICE_URL: http://toxiproxy:28802

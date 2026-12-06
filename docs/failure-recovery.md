@@ -65,6 +65,24 @@ ledger postings and captures were complete, because their `FUNDS_RESERVED` comma
 requeued and the two later ones re-published in order → both payments `COMPLETED`, money unchanged. The relay now
 holds back later rows of a key whose earlier row is still in backoff, which prevents this situation.
 
+## 5. Real network faults (Toxiproxy) / Gerçek ağ hataları (Toxiproxy)
+The failure lab flips in-process flags; `docker-compose.chaos.yml` adds real TCP faults. It puts a Toxiproxy
+container between the ledger and its database (`ledger_db`), the payment service and its database (`payment_db`),
+and the payment service and the account API (`account_api`), then `scripts/network_chaos.py` injects faults through
+the Toxiproxy API (`localhost:18474`):
+
+| Scenario | Fault | Expected behaviour (asserted) |
+|---|---|---|
+| ledger-db-latency | 800 ms ± 200 ms on every ledger DB round trip | all transfers complete; exactly one balanced entry each |
+| ledger-db-outage | the ledger loses its database for 20 s mid-flight | nothing completes during the outage; saga retries carry every transfer through afterwards |
+| account-api-hang | the account API answers after 30 s (client timeout 3 s) | payment answers 503 after the timeout instead of hanging; recovers as soon as the network does |
+| payment-db-resets | connections to the payment DB are reset after 50 ms | the client retries with the same `Idempotency-Key` → exactly one payment |
+
+After all scenarios: trial balance balanced, no negative balance. Run it locally with `make chaos-up` and
+`make chaos-network`; CI runs the same job nightly (and on demand) followed by the 39 end-to-end checks through the
+proxies. Note: Toxiproxy's `timeout` toxic with `timeout: 0` closes the connection immediately in 2.12, so a hung
+dependency is simulated with a 30 s latency toxic.
+
 ## Türkçe özet
 Yukarıdaki tablo her hata türünde sistemin davranışını, kurtarma yolunu ve paraya etkisini gösterir. Temel ilke:
 para hareketini doğrudan etkileyen her adım tek bir veritabanı işleminde atomiktir; servisler arası adımlar
@@ -76,3 +94,10 @@ mutabakat bunu her çalıştırmada raporlar. Karar olay türüne göre değil, 
 göre verilir: etki hâlâ eksikse `requeue` (tüketiciler idempotenttir), etki yeniden gönderimle zaten gerçekleştiyse
 `discard` (gerekçe zorunlu). Tüm komutlar `--apply` verilmedikçe önizlemedir:
 `docker compose exec orchestrator-worker python -m finflow_common.outbox.admin list`.
+
+**Gerçek ağ hataları (Toxiproxy):** `docker-compose.chaos.yml` defter↔veritabanı, ödeme↔veritabanı ve ödeme↔hesap
+API'si arasına Toxiproxy koyar; `scripts/network_chaos.py` dört senaryo çalıştırır: defter DB gecikmesi (800 ms),
+defter DB'nin 20 sn kesilmesi, 30 sn geç yanıt veren hesap API'si (ödeme servisi 3 sn sonra 503 döner, askıda
+kalmaz) ve ödeme DB bağlantılarının sıfırlanması (aynı `Idempotency-Key` ile tek ödeme). Her senaryodan sonra her
+transferin tek ve dengeli kaydı, mizan dengesi ve negatif bakiye olmadığı doğrulanır. Yerelde `make chaos-up` +
+`make chaos-network`; CI bu işi her gece ve elle tetiklendiğinde çalıştırır.

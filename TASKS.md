@@ -67,6 +67,9 @@ Açıklama: `[x]` tamamlandı ve test edildi · `[~]` uygulandı, kısmen doğru
       currency through SYSTEM:FX:<CUR>, spread revenue, FX revaluation (ledger, on demand + every 15 min),
       FX-aware account capture, USD-equivalent large-amount fraud rule, UI quote panel and admin FX tab,
       e2e 39/39 / çok para birimli transferler
+- [x] Network chaos with Toxiproxy (`docker-compose.chaos.yml`, `scripts/network_chaos.py`): DB latency/outage,
+      hung account API, payment DB connection resets – 14 checks, nightly CI job `network-chaos` / gerçek ağ hatalarıyla kaos
+
 
 ## Phase 10 – Documentation & GitHub / Dokümantasyon ve GitHub
 - [x] README (EN) + README.tr.md, diagrams, demo walkthrough, screenshots
@@ -94,3 +97,4 @@ Açıklama: `[x]` tamamlandı ve test edildi · `[~]` uygulandı, kısmen doğru
 | 2026-12-06 | FX: the payment service owns the rate book (DB, admin API); the ledger reads it via the internal API for revaluation (Redis is not a source of truth). Quotes are single-use and expire after 60 s; FX transfers cannot be scheduled or refunded (reversal instead). |
 | 2026-12-06 | FX ledger model: one entry, balanced per currency; legs booked against SYSTEM:FX:<CUR> at the mid rate, spread to SYSTEM:FX_REVENUE:<CUR>; revaluation books Δ(USD value of positions) to SYSTEM:FX_REVAL:USD ↔ SYSTEM:FX_PNL:USD. The INV-1 trigger now checks each line against its account's currency. |
 | 2026-12-06 | New event fields are optional (schema_version unchanged); single-currency ledger lines keep the old wire format (no `currency` key). |
+| 2026-12-06 | Network chaos runs nightly (and on demand), not on every push: it rebuilds the whole stack behind Toxiproxy (~15 min). A hung dependency is a 30 s latency toxic (the 2.12 `timeout` toxic with 0 closes immediately). |

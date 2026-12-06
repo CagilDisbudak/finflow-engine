@@ -513,6 +513,7 @@ sensitive fields, secrets from the environment, Kubernetes NetworkPolicies, non-
 | One service | `make test-ledger` |
 | Frontend (lint, unit tests, build) | `make frontend-test` |
 | End-to-end invariants against the running stack | `make e2e` |
+| Real network faults (Toxiproxy: DB latency/outage, hung HTTP dependency, connection resets) | `make chaos-up` then `make chaos-network` |
 | Load tests (Locust) | `make load-100`, `make load-500`, `make load-1000` |
 
 Coverage includes unit, integration, API, saga compensation, outbox, duplicate events, idempotency, concurrency /
@@ -525,6 +526,7 @@ double-spending, Hypothesis property tests for the ledger, fraud, authorization 
 | Frontend (lint, 102 unit tests, production build) | passing |
 | `docker compose up --build` from an empty state | all services healthy in < 2 min, demo data seeded |
 | End-to-end invariant checks (`make e2e`, incl. cross-currency) | 39 / 39 |
+| Network chaos through Toxiproxy (`make chaos-network`, nightly in CI) | 14 / 14 |
 | Failure scenarios (`scripts/run_simulations.py`) | 11 / 11 |
 | Load tests | see [docs/benchmarks.md](docs/benchmarks.md) (100 users: 0 % errors, p95 16 ms) |
 | Settlement pipeline (3,000-transfer burst) | 39.6 completed TPS with 1 worker per service → 66.4 with `make up-scaled` (+68 %) |
@@ -551,7 +553,7 @@ scripts/              seed, end-to-end checks, failure scenarios, k8s generator
 - [ ] Per-tenant partitioning and sharded ledgers
 - [ ] mTLS service mesh, Vault-based secrets, OIDC login
 - [ ] Event-sourced read models with snapshotting; CDC (Debezium) as an alternative outbox relay
-- [ ] Chaos experiments with real network faults (Toxiproxy) in CI
+- [x] Chaos experiments with real network faults (Toxiproxy) in CI
 - [ ] Helm chart and Strimzi / CloudNativePG production profile
 
 ## Contributing & license

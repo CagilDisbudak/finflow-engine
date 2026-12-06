@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "0 3 * * *"  # nightly network chaos run / gece ağ kaosu
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -84,3 +87,36 @@ jobs:
         run: |
           python3 scripts/generate_k8s.py
           git diff --exit-code infra/k8s/base || (echo "Regenerate k8s manifests" && exit 1)
+
+  # Real TCP faults (Toxiproxy) against the whole stack: nightly and on demand, not on every push.
+  # Tüm sisteme karşı gerçek TCP hataları: her gece ve isteğe bağlı (her push'ta değil).
+  network-chaos:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ env.PYTHON_VERSION }}" }
+      - name: Install client dependencies
+        run: pip install httpx
+      - name: Start the stack behind Toxiproxy
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.chaos.yml up -d --build
+          for i in $(seq 1 120); do
+            starting=$(docker compose ps --format '{{.Status}}' | grep -cE 'starting|unhealthy' || true)
+            if [ "$starting" = 0 ] && curl -fs http://localhost:8800/api/v1/system/info >/dev/null; then break; fi
+            sleep 5
+          done
+          docker compose ps
+      - name: Network chaos scenarios
+        run: python scripts/network_chaos.py
+      - name: End-to-end invariants after chaos
+        run: python scripts/e2e_check.py
+      - name: Service logs on failure
+        if: failure()
+        run: docker compose -f docker-compose.yml -f docker-compose.chaos.yml logs --no-color > compose-logs.txt
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: network-chaos-logs, path: compose-logs.txt }
+

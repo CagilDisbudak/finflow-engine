@@ -526,6 +526,7 @@ ortam değişkenlerinden gizli bilgiler, Kubernetes NetworkPolicy'leri, root olm
 | Tek bir servis | `make test-ledger` |
 | Arayüz (lint, birim testleri, derleme) | `make frontend-test` |
 | Çalışan sisteme karşı uçtan uca değişmez kontrolleri | `make e2e` |
+| Gerçek ağ hataları (Toxiproxy: DB gecikmesi/kesintisi, askıda kalan HTTP bağımlılığı, bağlantı sıfırlama) | önce `make chaos-up`, sonra `make chaos-network` |
 | Yük testleri (Locust) | `make load-100`, `make load-500`, `make load-1000` |
 
 Kapsam: birim, entegrasyon, API, saga telafisi, outbox, yinelenen olaylar, idempotency, eşzamanlılık / çift harcama,
@@ -538,6 +539,7 @@ defter için Hypothesis özellik testleri, dolandırıcılık, yetkilendirme ve 
 | Arayüz (lint, 102 birim testi, üretim derlemesi) | geçiyor |
 | Boş durumdan `docker compose up --build` | tüm servisler 2 dakikadan kısa sürede sağlıklı, demo verisi yüklü |
 | Uçtan uca değişmez kontrolleri (`make e2e`, dövizli dahil) | 39 / 39 |
+| Toxiproxy üzerinden ağ kaosu (`make chaos-network`, CI'da her gece) | 14 / 14 |
 | Hata senaryoları (`scripts/run_simulations.py`) | 11 / 11 |
 | Yük testleri | bkz. [docs/benchmarks.md](docs/benchmarks.md) (100 kullanıcı: %0 hata, p95 16 ms) |
 | Ödeme hattı (3.000 transferlik patlama) | servis başına 1 worker ile saniyede 39,6 tamamlanan transfer → `make up-scaled` ile 66,4 (+%68) |
@@ -564,7 +566,7 @@ scripts/              seed, uçtan uca kontroller, hata senaryoları, k8s ürete
 - [ ] Kiracı bazlı bölümleme ve parçalanmış defterler
 - [ ] mTLS servis ağı, Vault tabanlı gizli bilgiler, OIDC girişi
 - [ ] Anlık görüntülü olay kaynaklı okuma modelleri; alternatif outbox aktarıcısı olarak CDC (Debezium)
-- [ ] CI'da gerçek ağ hatalarıyla (Toxiproxy) kaos deneyleri
+- [x] CI'da gerçek ağ hatalarıyla (Toxiproxy) kaos deneyleri
 - [ ] Helm şeması ve Strimzi / CloudNativePG üretim profili
 
 ## Katkı ve lisans
