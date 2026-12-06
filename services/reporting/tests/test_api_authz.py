@@ -131,4 +131,4 @@ def test_internal_outbox_stats_requires_token(anon):
     resp = anon.get("/internal/v1/outbox/stats", HTTP_X_INTERNAL_TOKEN="test-internal-token")
     assert resp.status_code == 200
     assert resp.json() == {"service": "reporting-service", "pending": 0, "failed": 0, "published": 0,
-                           "oldest_pending_age_seconds": 0.0}
+                           "discarded": 0, "oldest_pending_age_seconds": 0.0}

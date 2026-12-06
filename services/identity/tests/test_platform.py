@@ -115,7 +115,8 @@ def test_internal_outbox_stats_requires_internal_token(api_client):
     assert api_client.get("/internal/v1/outbox/stats", HTTP_X_INTERNAL_TOKEN="wrong").status_code == 403
     response = api_client.get("/internal/v1/outbox/stats", HTTP_X_INTERNAL_TOKEN="test-internal-token")
     assert response.status_code == 200
-    assert set(response.json()) == {"service", "pending", "failed", "published", "oldest_pending_age_seconds"}
+    assert set(response.json()) == {"service", "pending", "failed", "published", "discarded",
+                                   "oldest_pending_age_seconds"}
     assert response.json()["service"] == "identity-service"
 
 
