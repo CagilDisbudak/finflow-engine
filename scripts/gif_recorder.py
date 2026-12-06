@@ -190,6 +190,6 @@ def login(page: Page, email: str = "admin@finflow.local") -> None:
     page.goto(f"{BASE}/login")
     if email != "admin@finflow.local":
         page.get_by_label("E-mail").fill(email)
-    page.get_by_role("button", name="Sign in").click()
+    page.get_by_role("button", name="Sign in", exact=True).click()
     page.wait_for_url("**/dashboard")
     page.wait_for_load_state("networkidle")

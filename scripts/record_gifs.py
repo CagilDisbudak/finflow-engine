@@ -15,6 +15,7 @@ import json
 import sys
 import time
 import urllib.request
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -51,6 +52,43 @@ def force_approve(tok: str, on: bool = True) -> None:
         urllib.request.urlopen(req, timeout=20)
 
 
+def wait_payment(tok: str, pid: str, timeout: float = 60) -> str:
+    deadline = time.time() + timeout
+    status = ""
+    while time.time() < deadline:
+        status = api("GET", f"/payments/{pid}", token=tok)["status"]
+        if status in {"COMPLETED", "FAILED", "REJECTED", "CANCELLED", "REVERSED"}:
+            break
+        time.sleep(1)
+    return status
+
+
+def inter_entity_transfer() -> None:
+    """A synthetic customer moves money from a finflow account to an acme account: one entry part per ledger shard,
+    mirrored clearing (ADR-0015). / Sentetik müşteri finflow hesabından acme hesabına para gönderir: defter parçası
+    başına bir kayıt, aynalı takas."""
+    admin = token("admin@finflow.local")
+    force_approve(admin)
+    try:
+        reg = api("POST", "/auth/register", {"email": f"gif-{uuid.uuid4().hex[:8]}@finflow.local",
+                                             "password": "Gif!Password-1", "first_name": "Deniz", "last_name": "Acar",
+                                             "phone": "+900000000002"})
+        tok = reg["tokens"]["access"]
+        src = api("POST", "/accounts", {"account_type": "CHECKING", "currency": "USD"}, tok)
+        dst = api("POST", "/accounts", {"account_type": "CHECKING", "currency": "USD", "tenant": "acme",
+                                        "nickname": "Acme payroll"}, tok)
+        time.sleep(2)  # account.created reaches the ledger / hesap olayı deftere ulaşsın
+        dep = api("POST", "/payments/deposits", {"account_id": src["id"], "amount": "250.00", "currency": "USD"},
+                  tok, uuid.uuid4().hex)
+        wait_payment(tok, dep["id"])
+        tr = api("POST", "/payments/transfers", {"source_account_id": src["id"], "destination_account_id": dst["id"],
+                                                 "amount": "120.00", "currency": "USD",
+                                                 "description": "Inter-entity transfer"}, tok, uuid.uuid4().hex)
+        print("inter-entity transfer:", wait_payment(tok, tr["id"]))
+    finally:
+        force_approve(admin, False)
+
+
 def settle(page, ms: int = 700) -> None:
     page.wait_for_load_state("networkidle")
     page.wait_for_timeout(ms)
@@ -71,9 +109,11 @@ def s_login(page) -> None:
     rec.hold(1200)
     rec.move_to(page.get_by_label("E-mail"), 600)
     rec.hold(500)
+    rec.move_to(page.get_by_role("button", name="Sign in with Dex"), 600)  # OIDC SSO (ADR-0012)
+    rec.hold(900)
     rec.move_to(page.get_by_role("button", name="Operator"), 500)
     rec.move_to(page.get_by_role("button", name="Admin"), 400)
-    rec.click(page.get_by_role("button", name="Sign in"), 600)
+    rec.click(page.get_by_role("button", name="Sign in", exact=True), 600)
     page.wait_for_url("**/dashboard")
     settle(page, 2600)
     rec.move(700, 450, 500)
@@ -129,6 +169,7 @@ def s_lifecycle(page) -> None:
 
 
 def s_ledger(page) -> None:
+    inter_entity_transfer()
     login(page)
     page.goto(f"{BASE}/ledger")
     settle(page)
@@ -137,6 +178,14 @@ def s_ledger(page) -> None:
     rec.hold(900)
     rec.move_to(page.get_by_text("All currencies balanced"), 600)
     rec.hold(700)
+    shards = page.get_by_test_id("ledger-shards")  # per-shard balance + mirrored clearing (ADR-0015)
+    if shards.count():
+        rec.move_to(shards, 600)
+        rec.hold(1800)
+    badge = page.locator("tbody").get_by_text("Shard 1").first
+    if badge.count():
+        rec.move_to(badge, 600)
+        rec.hold(900)
     rec.click(page.locator("tbody tr").first, 600, 900)
     rec.scroll(300, 800)
     rec.hold(1200)
@@ -262,11 +311,22 @@ def s_accounts(page) -> None:
     rec = Recorder(page)
     rec.start()
     rec.hold(1000)
+    rec.click(page.get_by_role("button", name="Open account"), 600)  # entity select (ADR-0015)
+    settle(page, 600)
+    rec.click(page.locator("#tenant"), 500, 400)
+    rec.move_to(page.get_by_role("option").last, 500)
+    rec.hold(900)
+    page.keyboard.press("Escape")
+    rec.hold(300)
+    page.keyboard.press("Escape")
+    rec.hold(500)
     rec.click(page.locator("a[href^='/accounts/']").first, 600)
     settle(page, 1500)
     rec.move(640, 520, 400)
     rec.scroll(450, 1100)
-    rec.hold(1300)
+    rec.hold(1000)
+    rec.move_to(page.get_by_text("Event-sourced balance"), 700)  # time-travel card (ADR-0010)
+    rec.hold(1600)
     rec.click(page.locator("aside a[href='/wallets']"), 700)
     settle(page, 1200)
     rec.click(page.get_by_role("combobox").first, 500)

@@ -120,7 +120,8 @@ anlatır.
 ### 1. Tek tıkla giriş ve platform genel görünümü
 <img src="docs/gifs/01-login-dashboard.gif" width="100%" alt="Demo girişi ve platform genel görünümü">
 
-**Ne görüyorsunuz:** giriş formu demo yönetici bilgileriyle zaten doludur. Giriş yaptıktan sonra *Hareketteki para*
+**Ne görüyorsunuz:** giriş formu demo yönetici bilgileriyle zaten doludur; altındaki *Sign in with Dex*, OpenID
+Connect ile tek oturum açmadır (ADR-0012). Giriş yaptıktan sonra *Hareketteki para*
 haritası, seçili zaman aralığında kaç ödemenin başlatıldığını, dolandırıcılık incelemesine düştüğünü, hesap
 servisinde işlemde olduğunu ve defterde kesinleştiğini; ayrıca başarısız / telafi edilen kolu gösterir. Altında:
 para birimi bazında toplam hacim, başarı oranı, ortalama uçtan uca süre, işlem hızı ve Kafka gecikmesi.
@@ -137,8 +138,10 @@ listeye geçin.
 <img src="docs/gifs/11-accounts-wallets.gif" width="100%" alt="Hesap listesi, hesap detayı ve cüzdanlar">
 
 **Ne görüyorsunuz:** bir müşterinin vadesiz, birikim ve cüzdan hesapları; *kullanılabilir*, *rezerve* ve *toplam*
-bakiyeleriyle. Hesap detayı, operasyonel bakiyenin yanında **defter bakiyesini** ve tüm bakiye hareketlerini
-gösterir. *Cüzdanlar* sayfası hesap numarasıyla anında cüzdandan cüzdana transfer sunar.
+bakiyeleriyle. *Hesap aç* penceresi **şirketi** sorar: hesabın defterini tutan grup şirketi (ADR-0015). Hesap
+detayı, operasyonel bakiyenin yanında **defter bakiyesini**, tüm bakiye hareketlerini ve hesabın olay akışından
+katlanan, geçmişe dönük sorgulanabilen **olay kaynaklı bakiyeyi** gösterir (ADR-0010). *Cüzdanlar* sayfası hesap
+numarasıyla anında cüzdandan cüzdana transfer sunar.
 
 **Arka planda:** hesap servisi operasyonel bakiyelerin ve **rezervasyonların** (işlemdeki ödemeler için bekletilen
 para) sahibidir. Finansal doğruluğun kaynağı defter servisidir; mutabakat işi ikisinin uyumlu olduğunu sürekli
@@ -277,7 +280,7 @@ otomatik düzeltilmez** – parayı sessizce "düzeltmek" bir bankanın kesinlik
 
 **Ne görüyorsunuz:** reporting servisinin yansıttığı tüm komut ve olaylar; konu (topic), bölüm, ofset, üretici ve
 anahtarla birlikte. Retry ve **ölü mektup (DLQ)** konuları en üstte listelenir. `payment.completed` ile filtrelenip
-bir satır açıldığında sürümlü ham zarf görünür.
+bir satır açıldığında sürümlü ham zarf ve yayımlandığı **kayıtlı şema** görünür (ADR-0009).
 
 **Arka planda:** 35 konu üzerinde 40 sürümlü olay / komut türü. Her zarf `event_id`, `schema_version`,
 `correlation_id` ve `causation_id` taşır; böylece bütün bir saga tek bir korelasyon kimliğiyle izlenebilir. Başarısız

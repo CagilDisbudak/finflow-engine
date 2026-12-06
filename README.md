@@ -114,7 +114,8 @@ is mocked. Each section explains **what you see**, **what happens behind the sce
 ### 1. One-click sign-in and the platform overview
 <img src="docs/gifs/01-login-dashboard.gif" width="100%" alt="Demo sign-in and platform overview">
 
-**What you see:** the login form is already filled with the demo admin. After signing in, the *Money in motion*
+**What you see:** the login form is already filled with the demo admin; *Sign in with Dex* below it is single
+sign-on through OpenID Connect (ADR-0012). After signing in, the *Money in motion*
 map shows how many payments in the selected window were initiated, flagged by fraud, are in flight at the account
 service and were settled in the ledger, plus the failed / compensated branch. Below it: total volume per
 currency, success rate, average end-to-end latency, throughput and Kafka lag.
@@ -131,8 +132,10 @@ matching list.
 <img src="docs/gifs/11-accounts-wallets.gif" width="100%" alt="Accounts list, account detail and wallets">
 
 **What you see:** a customer's checking, savings and wallet accounts with *available*, *reserved* and *total*
-balances. The account detail shows the **ledger balance** next to the operational balance, and every balance
-movement. *Wallets* offers instant wallet-to-wallet transfers by account number.
+balances. *Open account* asks for the **entity** – the legal entity of the group that keeps the account's books
+(ADR-0015). The account detail shows the **ledger balance** next to the operational balance, every balance
+movement and the **event-sourced balance**, folded from the account's event stream, with time travel (ADR-0010).
+*Wallets* offers instant wallet-to-wallet transfers by account number.
 
 **Behind the scenes:** the account service owns operational balances and **reservations** (money held for
 in-flight payments). The ledger service is the financial source of truth; the reconciliation job continuously
@@ -266,7 +269,7 @@ auto-corrected** – fixing money silently is exactly what a bank must not do.
 
 **What you see:** every command and event projected by the reporting service, with topic, partition, offset,
 producer and key; retry and **dead-letter** topics are listed first. Filtering by `payment.completed` and opening a
-row shows the raw versioned envelope.
+row shows the raw versioned envelope and the **registered schema** it was published with (ADR-0009).
 
 **Behind the scenes:** 40 versioned event / command types on 35 topics. Every envelope carries `event_id`,
 `schema_version`, `correlation_id` and `causation_id`, so a whole saga can be followed by one correlation id.
