@@ -77,7 +77,16 @@ a time (transaction-scoped advisory lock) so per-key order is preserved.
   is the only accepted parser.
 * Supported currencies: `USD`, `EUR`, `GBP`, `TRY` (2 minor digits). Amounts must be `> 0` and have at
   most 2 decimals. Maximum single amount: `1,000,000,000.00`.
-* Transfers only between accounts with the same currency.
+* Cross-currency transfers need a single-use **FX quote** (`POST /payments/fx/quotes`, valid 60 s). The client
+  rate is the cross mid rate minus a spread (default 50 bp); the beneficiary gets `amount × rate` rounded **down**
+  to the minor unit. Rates are synthetic (`finflow_common.fx`), owned by the payment service's rate book.
+* A cross-currency journal entry balances **in every currency**: the source leg against `SYSTEM:FX:<SRC>`, the
+  destination leg against `SYSTEM:FX:<DST>` at the mid rate, the spread credited to `SYSTEM:FX_REVENUE:<DST>`.
+  Every line is in the currency of its own ledger account (DB trigger).
+* FX revaluation (ledger, on demand and every 15 min) values the FX positions in USD at current rates and books
+  the change as unrealised P&L: `SYSTEM:FX_REVAL:USD` ↔ `SYSTEM:FX_PNL:USD`. Customer balances never change.
+* Scheduled FX transfers and refunds of FX transfers are rejected (quotes expire; an operator reversal returns
+  exactly the original amounts in both currencies).
 
 ## 4. Financial invariants (must always hold)
 | ID | Invariant | Enforced by |
@@ -315,14 +324,16 @@ erDiagram
 * `outbox_messages`, `processed_events` (shared schema, §9.1).
 
 **ledger db**
-* `ledger_accounts(id uuid, account_ref varchar unique  -- account UUID or SYSTEM:CASH:USD, customer_id uuid null, account_class LIABILITY|ASSET, normal_side DEBIT|CREDIT, currency, allow_negative bool, balance numeric(20,4), version, created_at, updated_at)`
-* `journal_entries(id uuid, reference varchar unique, entry_type TRANSFER|DEPOSIT|WITHDRAWAL|REFUND|REVERSAL, payment_id uuid idx, currency, description, reverses_entry_id uuid unique null fk, correlation_id, posted_at)`
+* `ledger_accounts(id uuid, account_ref varchar unique  -- account UUID, SYSTEM:CASH:<CUR>, SYSTEM:FX:<CUR>, SYSTEM:FX_REVENUE:<CUR>, SYSTEM:FX_REVAL:USD, SYSTEM:FX_PNL:USD, customer_id uuid null, account_class LIABILITY|ASSET|INCOME, normal_side DEBIT|CREDIT, currency, allow_negative bool, balance numeric(20,4), version, created_at, updated_at)`
+* `fx_revaluation_runs(id, reference unique, run_at, rates jsonb, positions jsonb, net_position_base, previously_booked, delta, entry_id, triggered_by)` – append-only.
+* `journal_entries(id uuid, reference varchar unique, entry_type TRANSFER|DEPOSIT|WITHDRAWAL|REFUND|REVERSAL|FX_REVALUATION, payment_id uuid idx, currency, description, reverses_entry_id uuid unique null fk, correlation_id, posted_at)`
 * `journal_lines(id bigserial, entry_id fk idx, ledger_account_id fk idx, direction DEBIT|CREDIT, amount numeric check >0, currency, line_no)`
 * Triggers: `forbid_mutation()` on both journal tables; `DEFERRABLE INITIALLY DEFERRED` constraint trigger `check_entry_balanced()`.
 * Balance convention: `CREDIT`-normal (customer liability) balance = credits − debits; `DEBIT`-normal (cash asset) = debits − credits.
 
 **payment db**
-* `payments(id uuid, payment_type TRANSFER|WALLET_TRANSFER|DEPOSIT|WITHDRAWAL|REFUND, status, initiator_id uuid idx, source_account_id null, destination_account_id null, amount, currency, description, scheduled_for null idx, original_payment_id null, refunded_amount numeric default 0, cancellation_requested bool, ledger_reference null, failure_code, failure_reason, created_at idx, updated_at, completed_at, version)`
+* `fx_rates(currency pk, mid_per_usd numeric(20,8), updated_at, updated_by)` · `fx_quotes(id, customer_id, source/destination currency, source_amount, mid_rate, rate, destination_amount, mid_destination_amount, spread_bps, expires_at, used_at)`.
+* `payments(id uuid, payment_type TRANSFER|WALLET_TRANSFER|DEPOSIT|WITHDRAWAL|REFUND, status, initiator_id uuid idx, source_account_id null, destination_account_id null, amount, currency, destination_amount/destination_currency/fx_rate/fx_mid_rate/fx_quote_id (all or none), description, scheduled_for null idx, original_payment_id null, refunded_amount numeric default 0, cancellation_requested bool, ledger_reference null, failure_code, failure_reason, created_at idx, updated_at, completed_at, version)`
 * `payment_status_history(id bigserial, payment_id idx, from_status, to_status, reason_code, reason, actor, saga_step, created_at)` – append-only.
 * `idempotency_keys(id, client_id, operation, key, request_fingerprint char(64), response_status int, response_body jsonb, resource_id uuid, created_at, expires_at idx; UNIQUE(client_id, operation, key))`
 * `account_directory(account_id pk, customer_id, currency, account_type, status, updated_at)` – projection.

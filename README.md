@@ -56,6 +56,7 @@ lab, and verify that no money is ever lost or created.
 |---|---|
 | **Ledger** | Append-only double-entry journal, DB-enforced balance and immutability triggers, compensating reversals, trial balance |
 | **Payments** | Transfers, wallet transfers, simulated deposits/withdrawals, scheduled transfers, cancellation, reversals, refunds, an enforced lifecycle state machine |
+| **Multi-currency** | Cross-currency transfers with single-use FX quotes (spread, 60 s price guarantee), entries balanced per currency through FX position accounts, spread revenue, periodic FX revaluation into unrealised P&L |
 | **Idempotency** | `Idempotency-Key` scoped per client & operation, request fingerprints, `409` on mismatch, concurrency-safe via DB unique keys |
 | **Distributed transactions** | Orchestrated sagas over Kafka with persisted state, timeouts, idempotent resends, compensation, stuck-saga detection |
 | **Messaging** | Transactional outbox in every service, inbox de-duplication, retry topics with exponential backoff, dead-letter queues, lag monitoring |
@@ -157,6 +158,27 @@ FUNDS_RESERVED → PROCESSING → COMPLETED`, with the status timeline and the l
 
 **Try it:** submit the same transfer twice quickly, or call the API with the same `Idempotency-Key` and a
 different amount → `409 IDEMPOTENCY_KEY_REUSED`.
+
+### 3b. Cross-currency transfer with a live FX quote
+<img src="docs/gifs/21-fx-transfer.gif" width="100%" alt="Cross-currency transfer with an FX quote">
+
+**What you see:** Alice pays Emre's EUR account from her USD account. As soon as the destination's currency
+differs, the form asks the payment service for a **quote**: client rate, what the beneficiary receives, the mid
+rate, the spread and how long the price is held (60 s, then *Refresh quote*). The completed payment shows the
+received amount and the rate.
+
+**Behind the scenes:** the quote is stored and **single-use** – the transfer must carry its `fx_quote_id`, the
+same amount and currencies, and it must not be expired (`FX_QUOTE_REQUIRED / INVALID / EXPIRED`). The saga
+reserves the USD amount, posts one journal entry that balances **in each currency** – USD: customer ↔
+`SYSTEM:FX:USD`; EUR: `SYSTEM:FX:EUR` at the mid rate ↔ customer + `SYSTEM:FX_REVENUE:EUR` (the spread) – and
+the capture credits the converted EUR amount. A reversal gives back exactly the original amounts in both
+currencies; refunds of FX transfers are refused.
+
+<img src="docs/gifs/22-fx-revaluation.gif" width="100%" alt="FX rate change and revaluation">
+
+**FX revaluation:** in *Admin settings → FX rates* an admin moves the EUR rate and runs a revaluation. The
+bank's FX positions are valued in USD at the new rates and the change is booked as unrealised P&L
+(`SYSTEM:FX_REVAL:USD` ↔ `SYSTEM:FX_PNL:USD`); runs are append-only and also happen every 15 minutes.
 
 ### 4. Payment lifecycle and saga swim-lanes
 <img src="docs/gifs/03-payment-lifecycle.gif" width="100%" alt="Lifecycle state machine and saga swim-lanes">
@@ -499,10 +521,10 @@ double-spending, Hypothesis property tests for the ledger, fraud, authorization 
 **Verification status (2026-12-06)**
 | Check | Result |
 |---|---|
-| Python test suites (10 suites, real PostgreSQL) | ~2,200 tests passing |
-| Frontend (lint, 97 unit tests, production build) | passing |
+| Python test suites (10 suites, real PostgreSQL) | ~2,250 tests passing |
+| Frontend (lint, 102 unit tests, production build) | passing |
 | `docker compose up --build` from an empty state | all services healthy in < 2 min, demo data seeded |
-| End-to-end invariant checks (`make e2e`) | 30 / 30 |
+| End-to-end invariant checks (`make e2e`, incl. cross-currency) | 39 / 39 |
 | Failure scenarios (`scripts/run_simulations.py`) | 11 / 11 |
 | Load tests | see [docs/benchmarks.md](docs/benchmarks.md) (100 users: 0 % errors, p95 16 ms) |
 | Settlement pipeline (3,000-transfer burst) | 39.6 completed TPS with 1 worker per service → 66.4 with `make up-scaled` (+68 %) |
@@ -524,7 +546,7 @@ scripts/              seed, end-to-end checks, failure scenarios, k8s generator
 ```
 
 ## Roadmap
-- [ ] Multi-currency transfers with FX quotes and FX revaluation entries
+- [x] Multi-currency transfers with FX quotes and FX revaluation entries
 - [ ] Kafka transactions for read-process-write consumers; schema registry (Avro / Protobuf)
 - [ ] Per-tenant partitioning and sharded ledgers
 - [ ] mTLS service mesh, Vault-based secrets, OIDC login

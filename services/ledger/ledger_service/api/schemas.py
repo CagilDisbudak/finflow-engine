@@ -27,6 +27,7 @@ class LineOut(BaseModel):
     direction: Direction
     amount: Amount
     balance_after: Amount
+    currency: str  # per line – cross-currency entries mix currencies / satır para birimi
 
 
 class EntryOut(BaseModel):

@@ -25,7 +25,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useListParams } from '@/hooks/use-list-params'
 import { dayEndIso, dayStartIso, formatDateTime, shortId } from '@/lib/format'
-import { entryTotals } from '@/lib/ledger'
+import { entryTotalsByCurrency } from '@/lib/ledger'
 import { cn } from '@/lib/utils'
 import { useCan } from '@/providers/auth-context'
 
@@ -211,7 +211,9 @@ export default function LedgerPage() {
                     <TableBody>
                       {d.items.map((e) => {
                         const open = expanded.has(e.id)
-                        const totals = entryTotals(e)
+                        const byCcy = entryTotalsByCurrency(e)
+                        const primary = byCcy.find((x) => x.currency === e.currency) ?? byCcy[0]
+                        const totals = { debits: primary?.debits ?? '0.00', balanced: byCcy.every((x) => x.balanced), fx: byCcy.length > 1 }
                         return (
                           <Fragment key={e.id}>
                             <TableRow className="cursor-pointer" onClick={() => toggle(e.id)} data-state={open ? 'selected' : undefined}>
@@ -239,6 +241,7 @@ export default function LedgerPage() {
                               <TableCell className="max-w-[240px] truncate text-sm">{e.description || '—'}</TableCell>
                               <TableCell className="text-right font-medium">
                                 <MoneyText amount={totals.debits} currency={e.currency} />
+                                {totals.fx ? <span className="ml-1 rounded bg-teal-50 px-1 text-[10px] font-semibold text-teal-700 dark:bg-teal-950 dark:text-teal-300">FX</span> : null}
                               </TableCell>
                               <TableCell>
                                 {e.payment_id ? (

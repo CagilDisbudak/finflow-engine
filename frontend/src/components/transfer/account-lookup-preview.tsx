@@ -1,5 +1,5 @@
 /** Beneficiary preview from GET /accounts/lookup (no balances). / Alıcı hesap önizlemesi. */
-import { AlertTriangle, CheckCircle2, Loader2, UserRound } from 'lucide-react'
+import { AlertTriangle, ArrowLeftRight, CheckCircle2, Loader2, UserRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { isApiError } from '@/api/errors'
 import type { AccountLookup } from '@/api/types'
@@ -7,7 +7,6 @@ import { StatusBadge } from '@/components/common/status-badge'
 
 function lookupWarnings(lookup: AccountLookup, opts: { currency?: string; sourceId?: string; walletOnly?: boolean }): string[] {
   const w: string[] = []
-  if (opts.currency && lookup.currency !== opts.currency) w.push('transfer.warnings.currency')
   if (lookup.status !== 'ACTIVE') w.push('transfer.warnings.inactive')
   if (opts.walletOnly && lookup.account_type !== 'WALLET') w.push('transfer.warnings.notWallet')
   if (opts.sourceId && lookup.account_id === opts.sourceId) w.push('transfer.warnings.sameAccount')
@@ -30,6 +29,7 @@ export function AccountLookupPreview({ lookup, loading, error, currency, sourceI
     )
   if (!lookup) return null
   const warnings = lookupWarnings(lookup, { currency, sourceId, walletOnly })
+  const converts = !!currency && lookup.currency !== currency
   return (
     <div className="rounded-lg border bg-muted/30 p-3 text-sm" aria-live="polite">
       <div className="flex items-center gap-3">
@@ -42,6 +42,11 @@ export function AccountLookupPreview({ lookup, loading, error, currency, sourceI
         </div>
         <StatusBadge kind="account" value={lookup.status} />
       </div>
+      {converts ? (
+        <p className="mt-2 flex items-center gap-1.5 text-xs text-teal-700 dark:text-teal-300">
+          <ArrowLeftRight className="size-3.5" /> {t('transfer.warnings.currency')}
+        </p>
+      ) : null}
       {warnings.length === 0 ? (
         <p className="mt-2 flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400">
           <CheckCircle2 className="size-3.5" /> {t('transfer.lookupOk')}

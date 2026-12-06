@@ -58,6 +58,7 @@ def _entry_out(entry: JournalEntry, principal: Principal | None) -> EntryOut:
                 direction=line.direction,
                 amount=line.amount,
                 balance_after=line.balance_after,
+                currency=line.currency,
             )
             for line in lines
         ],

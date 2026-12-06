@@ -6,16 +6,18 @@
  * - amount validated as a decimal string (^\d{1,10}(\.\d{1,2})?$), never as a float
  * - optional schedule (scheduled_for, ISO-8601 UTC)
  * - Idempotency-Key generated per submission and reused for safe retries
+ * - destination in another currency → live FX quote (single-use, short-lived), sent as fx_quote_id
  * - on 202 → navigates to the payment details page
  */
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
 import { CalendarClock, Loader2, Send } from 'lucide-react'
-import { useId } from 'react'
+import { useEffect, useId } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { z } from 'zod'
+import { isApiError } from '@/api/errors'
 import { accountsApi, normalizeAccountNumber } from '@/api/services/accounts'
 import { paymentsApi } from '@/api/services/payments'
 import type { Account, TransferRequest } from '@/api/types'
@@ -31,11 +33,14 @@ import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
+import { useFxQuote } from '@/hooks/use-fx-quote'
 import { useIdempotentSubmit } from '@/hooks/use-idempotent-submit'
 import { localDateTimeToIso } from '@/lib/format'
+import { isQuoteExpired } from '@/lib/fx'
 import { compareAmounts, normalizeAmount, validateAmount } from '@/lib/money'
 import { toastSuccess } from '@/lib/toast'
 import { AccountLookupPreview } from './account-lookup-preview'
+import { FxQuotePanel } from './fx-quote-panel'
 
 const schema = z
   .object({
@@ -102,9 +107,9 @@ export function TransferForm({ walletOnly, defaultSourceId }: { walletOnly?: boo
       scheduled_for: '',
     },
   })
-  const [sourceId, mode, destNumber, amount, schedule] = useWatch({
+  const [sourceId, mode, destNumber, amount, schedule, destId] = useWatch({
     control: form.control,
-    name: ['source_account_id', 'destination_mode', 'destination_account_number', 'amount', 'schedule'],
+    name: ['source_account_id', 'destination_mode', 'destination_account_number', 'amount', 'schedule', 'destination_account_id'],
   })
   const source = list.find((a) => a.id === sourceId)
   const normalized = normalizeAccountNumber(destNumber ?? '')
@@ -116,6 +121,12 @@ export function TransferForm({ walletOnly, defaultSourceId }: { walletOnly?: boo
     retry: false,
     staleTime: 60_000,
   })
+
+  // Destination currency: own account or the looked-up beneficiary. / Hedef para birimi.
+  const destCurrency = mode === 'own' ? list.find((a) => a.id === destId)?.currency : lookup.data && debouncedNumber === normalized ? lookup.data.currency : undefined
+  const fxNeeded = !!source && !!destCurrency && destCurrency !== source.currency
+  const amountOk = !!amount && !validateAmount(amount)
+  const fx = useFxQuote(source?.currency, destCurrency, amountOk ? normalizeAmount(amount) : undefined, fxNeeded && !schedule)
 
   const { mutation, info } = useIdempotentSubmit((payload: TransferRequest, key: string) => paymentsApi.transfer(payload, key), {
     onSuccess: (res) => {
@@ -133,12 +144,20 @@ export function TransferForm({ walletOnly, defaultSourceId }: { walletOnly?: boo
       currency: src.currency,
       description: v.description,
       scheduled_for: v.schedule ? localDateTimeToIso(v.scheduled_for) : null,
+      ...(fxNeeded && fx.quote ? { fx_quote_id: fx.quote.id } : {}),
     }
     if (v.destination_mode === 'own') return { ...base, destination_account_id: v.destination_account_id }
     // Prefer the resolved id when the lookup matches the typed number; otherwise let the server resolve it.
     if (lookup.data && debouncedNumber === normalizeAccountNumber(v.destination_account_number)) return { ...base, destination_account_id: lookup.data.account_id }
     return { ...base, destination_account_number: normalizeAccountNumber(v.destination_account_number) }
   }
+
+  // A rejected quote (used / expired / mismatch) is replaced right away. / Reddedilen teklif hemen yenilenir.
+  const errorCode = isApiError(mutation.error) ? mutation.error.code : undefined
+  const { refresh: refreshQuote } = fx
+  useEffect(() => {
+    if (errorCode === 'FX_QUOTE_EXPIRED' || errorCode === 'FX_QUOTE_INVALID') refreshQuote()
+  }, [errorCode, refreshQuote])
 
   if (accounts.isPending) return <TableSkeleton rows={4} cols={1} />
   if (accounts.isError) return <ErrorState error={accounts.error} onRetry={() => void accounts.refetch()} compact />
@@ -147,13 +166,18 @@ export function TransferForm({ walletOnly, defaultSourceId }: { walletOnly?: boo
   const { errors } = form.formState
   const msg = (m?: string) => (m ? t(m) : undefined)
   const exceeds = source && amount && !validateAmount(amount) && compareAmounts(normalizeAmount(amount), source.available_balance) > 0
-  const ownDestinations = list.filter((a) => a.id !== sourceId && (!source || a.currency === source.currency))
+  const ownDestinations = list.filter((a) => a.id !== sourceId)
+  const fxBlocked = fxNeeded && (schedule || isQuoteExpired(fx.quote))
 
   return (
     <form
       className="grid gap-6 lg:grid-cols-[1fr_320px]"
       noValidate
       onSubmit={form.handleSubmit((v) => {
+        if (fxBlocked) {
+          if (!schedule) fx.refresh()
+          return
+        }
         const payload = toPayload(v)
         if (payload) mutation.mutate(payload)
       })}
@@ -244,6 +268,13 @@ export function TransferForm({ walletOnly, defaultSourceId }: { walletOnly?: boo
           <Input id="amount" inputMode="decimal" placeholder="0.00" autoComplete="off" className="tabular" aria-invalid={!!errors.amount} {...form.register('amount')} />
         </FormField>
         {exceeds ? <p className="-mt-3 text-xs text-amber-700 dark:text-amber-400">{t('transfer.warnings.exceedsAvailable')}</p> : null}
+        {fxNeeded ? (
+          schedule ? (
+            <p className="rounded-lg border border-amber-300/60 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-200" role="alert">{t('fx.noSchedule')}</p>
+          ) : (
+            <FxQuotePanel quote={fx.quote} loading={fx.query.isFetching} error={fx.query.error} onRefresh={fx.refresh} hasAmount={amountOk} />
+          )
+        ) : null}
 
         <FormField id="description" label={t('payment.description')} error={msg(errors.description?.message)}>
           <Textarea id="description" rows={2} maxLength={140} {...form.register('description')} />
@@ -264,7 +295,7 @@ export function TransferForm({ walletOnly, defaultSourceId }: { walletOnly?: boo
         </div>
 
         <div className="flex items-center gap-3">
-          <Button type="submit" disabled={mutation.isPending}>
+          <Button type="submit" disabled={mutation.isPending || (fxNeeded && !!schedule)}>
             {mutation.isPending ? <Loader2 className="animate-spin" /> : <Send />}
             {info.pendingRetry ? t('idempotency.retrySubmit') : schedule ? t('transfer.scheduleSubmit') : t('transfer.submit')}
           </Button>

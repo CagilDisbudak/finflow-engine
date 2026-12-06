@@ -242,6 +242,49 @@ def run_checks(admin: Client) -> int:
     over = b.post(f"/payments/{p2}/refund", {"amount": "50.00", "reason": "too much"}, uuid.uuid4().hex)
     check("refund above remaining → 422", over.status_code == 422, str(over.status_code))
 
+    # cross-currency transfer / dövizli transfer
+    eur_acc = account(b, currency="EUR")
+    time.sleep(2)
+    q = a.post("/payments/fx/quotes", {"source_currency": "USD", "destination_currency": "EUR", "amount": "100.00"})
+    check("FX quote issued", q.status_code == 201, str(q.status_code))
+    quote = q.json()
+    fx_body = {"source_account_id": acc_a["id"], "destination_account_id": eur_acc["id"], "amount": "100.00",
+               "currency": "USD", "fx_quote_id": quote["id"], "description": "e2e fx"}
+    no_quote = a.post("/payments/transfers", {k: v for k, v in fx_body.items() if k != "fx_quote_id"},
+                      uuid.uuid4().hex)
+    check("FX transfer without quote → 422 FX_QUOTE_REQUIRED",
+          no_quote.status_code == 422 and no_quote.json()["error"]["code"] == "FX_QUOTE_REQUIRED")
+    usd_before = balance(a, acc_a["id"])
+    fx_resp = a.post("/payments/transfers", fx_body, uuid.uuid4().hex)
+    check("FX transfer accepted", fx_resp.status_code == 202, f"{fx_resp.status_code} {fx_resp.text[:200]}")
+    fx_pid = fx_resp.json()["id"]
+    reuse = a.post("/payments/transfers", fx_body, uuid.uuid4().hex)
+    check("FX quote is single-use", reuse.status_code == 422 and reuse.json()["error"]["code"] == "FX_QUOTE_INVALID")
+    fx_done = wait(a, fx_pid)
+    received = Decimal(quote["destination_amount"])
+    check("FX transfer completes with the quoted amount",
+          fx_done.get("status") == "COMPLETED" and Decimal(fx_done.get("destination_amount") or 0) == received,
+          f"{fx_done.get('status')} {fx_done.get('destination_amount')}")
+    check("FX balances: source −100.00 USD, destination +quoted EUR",
+          balance(a, acc_a["id"]) == usd_before - Decimal("100.00") and balance(b, eur_acc["id"]) == received)
+    fx_entries = admin.get("/ledger/entries", payment_id=fx_pid).json()["items"]
+    fx_lines = [ln for e in fx_entries for ln in e["lines"]]
+    per_ccy: dict[str, Decimal] = {}
+    for ln in fx_lines:
+        ccy = ln.get("currency") or fx_entries[0]["currency"]
+        per_ccy[ccy] = per_ccy.get(ccy, Decimal("0")) + (Decimal(ln["amount"]) if ln["direction"] == "DEBIT"
+                                                          else -Decimal(ln["amount"]))
+    check("FX ledger entry balances in USD and EUR",
+          len(fx_entries) == 1 and set(per_ccy) == {"USD", "EUR"} and all(v == 0 for v in per_ccy.values()),
+          str(per_ccy))
+    fx_rev = admin.post(f"/payments/{fx_pid}/reverse", {"reason": "e2e fx reversal"}, uuid.uuid4().hex)
+    fx_reversed = wait(a, fx_pid, until={"REVERSED"}, timeout=90)
+    check("FX reversal restores both currencies",
+          fx_rev.status_code == 202 and fx_reversed.get("status") == "REVERSED"
+          and balance(a, acc_a["id"]) == usd_before and balance(b, eur_acc["id"]) == Decimal("0.00"))
+    reval = admin.post("/ledger/fx/revaluations")
+    check("FX revaluation runs", reval.status_code == 201, f"{reval.status_code} {reval.text[:200]}")
+
     tb = admin.get("/ledger/trial-balance").json()
     check("global trial balance balanced", tb.get("all_balanced") is True, str(tb.get("currencies")))
 

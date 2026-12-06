@@ -278,6 +278,12 @@ export interface Payment {
   updated_at: IsoDate
   completed_at: IsoDate | null
   status_history?: StatusHistoryEntry[]
+  /** Cross-currency transfers only. / Yalnızca dövizli transferler. */
+  destination_amount?: Money | null
+  destination_currency?: Currency | null
+  fx_rate?: string | null
+  fx_mid_rate?: string | null
+  fx_quote_id?: Uuid | null
 }
 
 export interface PaymentFilters extends CommonFilters {
@@ -294,6 +300,58 @@ export interface TransferRequest {
   currency: Currency
   description: string
   scheduled_for: IsoDate | null
+  /** Required when the destination account has another currency. / Hedef başka para birimindeyse zorunlu. */
+  fx_quote_id?: Uuid
+}
+
+/** POST /payments/fx/quotes – a single-use, short-lived price. / Tek kullanımlık, kısa ömürlü teklif. */
+export interface FxQuote {
+  id: Uuid
+  source_currency: Currency
+  destination_currency: Currency
+  source_amount: Money
+  destination_amount: Money
+  rate: string
+  mid_rate: string
+  spread_bps: number
+  fx_revenue: Money
+  expires_at: IsoDate
+  created_at: IsoDate
+}
+
+export interface FxRates {
+  base_currency: Currency
+  spread_bps: number
+  rates: Record<string, string>
+  updated_at: IsoDate | null
+}
+
+export interface FxPosition {
+  balance: Money
+  base_value: Money
+}
+
+export interface FxPositions {
+  base_currency: Currency
+  rates: Record<string, string>
+  positions: Record<string, FxPosition>
+  net_position_base: Money
+  booked_revaluation: Money
+  unbooked_delta: Money
+}
+
+export interface FxRevaluationRun {
+  id: Uuid
+  reference: string
+  run_at: IsoDate
+  rates: Record<string, string>
+  positions: Record<string, FxPosition>
+  net_position_base: Money
+  previously_booked: Money
+  delta: Money
+  entry_id: Uuid | null
+  triggered_by: string
+  base_currency: Currency
 }
 
 export interface CashOperationRequest {
@@ -373,6 +431,8 @@ export interface LedgerLine {
   ledger_account_id: Uuid
   direction: Direction
   amount: Money
+  /** Per-line currency (cross-currency entries). / Satır para birimi. */
+  currency?: Currency
 }
 
 export interface LedgerEntry {

@@ -258,6 +258,25 @@ def main() -> int:
             if pid:
                 log(f"{h} {pid[:8]}: {wait_terminal(client, users[h], [pid]).get(pid)}")
 
+        # Cross-currency transfer with an FX quote (USD → EUR). / Kur teklifli dövizli transfer.
+        fx_quote = client.post(f"{API}/payments/fx/quotes", headers=auth(users["alice"]),
+                               json={"source_currency": "USD", "destination_currency": "EUR", "amount": "150.00"})
+        if fx_quote.status_code == 201:
+            r = client.post(f"{API}/payments/transfers", headers=auth(users["alice"], "seed-alice-to-emre-fx"), json={
+                "source_account_id": acc["alice.checking"]["id"], "destination_account_id": acc["emre.checking"]["id"],
+                "amount": "150.00", "currency": "USD", "fx_quote_id": fx_quote.json()["id"],
+                "description": "Cross-currency gift / Dövizli hediye",
+            })
+            if r.status_code == 202:
+                fx_pid = r.json()["id"]
+                log(f"fx USD→EUR {fx_pid[:8]}: {wait_terminal(client, users['alice'], [fx_pid]).get(fx_pid)}")
+            elif r.status_code == 409:
+                log("fx USD→EUR: already seeded / zaten yüklendi")
+            else:
+                log(f"  ! fx transfer: {r.status_code} {r.text[:200]}")
+        else:
+            log(f"  ! fx quote: {fx_quote.status_code} {fx_quote.text[:200]}")
+
         wallet_pid = money(
             client,
             users["alice"],

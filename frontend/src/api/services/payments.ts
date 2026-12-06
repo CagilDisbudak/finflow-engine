@@ -1,6 +1,6 @@
 /** Payment service endpoints. / Ödeme servisi uçları. */
 import { api } from '../client'
-import type { CashOperationRequest, Paginated, Payment, PaymentFilters, RefundRequest, TransferRequest } from '../types'
+import type { CashOperationRequest, FxQuote, FxRates, Paginated, Payment, PaymentFilters, RefundRequest, TransferRequest } from '../types'
 
 /** Money-moving POSTs always carry an Idempotency-Key and expose the replay flag. */
 export const paymentsApi = {
@@ -23,4 +23,9 @@ export const paymentsApi = {
     }),
   refund: (id: string, body: RefundRequest, idempotencyKey: string) =>
     api.requestWithMeta<Payment>(`/payments/${encodeURIComponent(id)}/refund`, { method: 'POST', body, idempotencyKey }),
+  fxRates: () => api.get<FxRates>('/payments/fx/rates'),
+  fxQuote: (body: { source_currency: string; destination_currency: string; amount: string }) =>
+    api.post<FxQuote>('/payments/fx/quotes', body),
+  setFxRate: (currency: string, midRate: string) =>
+    api.put<FxRates>(`/payments/fx/rates/${encodeURIComponent(currency)}`, { mid_rate: midRate }),
 }

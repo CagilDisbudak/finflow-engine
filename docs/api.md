@@ -110,7 +110,10 @@ Payment object / Ödeme nesnesi:
 
 | Method & path | Roles | Body / notes |
 |---|---|---|
-| `POST /payments/transfers` | CUSTOMER | `Idempotency-Key` required. `{"source_account_id","destination_account_id" \| "destination_account_number","amount":"200.00","currency":"USD","description":"…","scheduled_for":null}` → `202` payment. Wallet→wallet transfers get type `WALLET_TRANSFER` automatically. |
+| `POST /payments/transfers` | CUSTOMER | `Idempotency-Key` required. `{"source_account_id","destination_account_id" \| "destination_account_number","amount":"200.00","currency":"USD","description":"…","scheduled_for":null,"fx_quote_id":null}` → `202` payment. Wallet→wallet transfers get type `WALLET_TRANSFER` automatically. Destination in another currency → `fx_quote_id` required (`422 FX_QUOTE_REQUIRED / FX_QUOTE_INVALID / FX_QUOTE_EXPIRED`); the payment then carries `destination_amount`, `destination_currency`, `fx_rate`, `fx_mid_rate`, `fx_quote_id`. |
+| `GET /payments/fx/rates` | any user | `{"base_currency":"USD","spread_bps":50,"rates":{"EUR":"0.92000000",…},"updated_at":"…"}` (units per 1 USD) |
+| `POST /payments/fx/quotes` | CUSTOMER | `{"source_currency":"USD","destination_currency":"EUR","amount":"100.00"}` → `201 {"id","rate":"0.91540000","mid_rate":"0.92000000","destination_amount":"91.54","fx_revenue":"0.46","spread_bps":50,"expires_at":"…"}` – single use, 60 s |
+| `PUT /payments/fx/rates/{currency}` | ADMIN | `{"mid_rate":"0.90"}` – audited (`fx.rate.update`) |
 | `POST /payments/deposits` | CUSTOMER (own), OPERATOR, ADMIN | `Idempotency-Key`. `{"account_id","amount","currency","description"}` → 202 (simulated cash-in, max 50,000.00 per deposit for customers) |
 | `POST /payments/withdrawals` | CUSTOMER (own) | `Idempotency-Key`. `{"account_id","amount","currency","description"}` → 202 |
 | `GET /payments` | customer (own: initiator or either account), staff | filters `status`, `payment_type`, `account_id`, `date_from`, `date_to`, `search` (id/description), `ordering` (`-created_at` default) |
@@ -124,6 +127,7 @@ Replayed responses carry `Idempotent-Replayed: true`. Same key with a different 
 Internal:
 * `GET /internal/v1/payments/pending?older_than_seconds=300` → items of non-terminal payments older than N seconds
 * `GET /internal/v1/payments/completed?since=<iso>` → `{"items":[{"payment_id","ledger_reference","amount","currency","completed_at"}]}`
+* `GET /internal/v1/fx/rates` → the rate book (used by the ledger's FX revaluation)
 * `GET /internal/v1/outbox/stats`
 
 ---
@@ -157,7 +161,7 @@ Entry object / Kayıt nesnesi:
 {"id": "…", "reference": "PAY-…", "entry_type": "TRANSFER", "payment_id": "…", "currency": "USD",
  "description": "…", "reverses_entry_id": null, "reversed_by_entry_id": null, "correlation_id": "…", "posted_at": "…",
  "lines": [{"line_no": 1, "account_ref": "…", "ledger_account_id": "…", "direction": "DEBIT", "amount": "200.00"},
-           {"line_no": 2, "account_ref": "…", "ledger_account_id": "…", "direction": "CREDIT", "amount": "200.00"}]}
+           {"line_no": 2, "account_ref": "…", "ledger_account_id": "…", "direction": "CREDIT", "amount": "200.00", "currency": "USD"}]}
 ```
 
 | Method & path | Roles | Notes |
@@ -166,6 +170,8 @@ Entry object / Kayıt nesnesi:
 | `GET /ledger/entries/{id}` | owner, staff | |
 | `GET /ledger/accounts` | staff | ledger accounts with balances (`account_ref`, `account_class`, `normal_side`, `currency`, `balance`, `allow_negative`) |
 | `GET /ledger/accounts/{account_ref}/balance` | owner, staff | `{"account_ref","currency","balance","total_debits","total_credits","entry_count"}` |
+| `GET /ledger/fx/positions` | OPERATOR, AUDITOR, ADMIN | FX position per currency with its USD value, net position, booked and unbooked revaluation |
+| `GET /ledger/fx/revaluations` · `POST /ledger/fx/revaluations` | read: OPERATOR, AUDITOR, ADMIN · run: OPERATOR, ADMIN | revaluation runs; a run books `SYSTEM:FX_REVAL:USD` ↔ `SYSTEM:FX_PNL:USD` for the change |
 | `GET /ledger/trial-balance` | OPERATOR, AUDITOR, ADMIN | `{"currencies":[{"currency","total_debits","total_credits","difference","balanced": true}], "all_balanced": true, "entry_count": 10, "generated_at": "…"}` |
 
 Internal:

@@ -118,7 +118,7 @@ def test_staff_entry_shape_and_filters(client, scenario, ledger, session_factory
     assert set(original) == {"id", "reference", "entry_type", "payment_id", "currency", "description",
                              "reverses_entry_id", "reversed_by_entry_id", "correlation_id", "posted_at", "lines"}
     assert set(original["lines"][0]) == {"line_no", "account_ref", "ledger_account_id", "direction", "amount",
-                                         "balance_after"}
+                                         "currency", "balance_after"}
 
     by_account = client.get("/api/v1/ledger/entries", headers=staff,
                             params={"account_id": scenario.alice_acct, "entry_type": "DEPOSIT"}).json()

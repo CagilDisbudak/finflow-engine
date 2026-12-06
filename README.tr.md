@@ -59,6 +59,7 @@ paranın kaybolmadığını ya da yoktan var olmadığını doğrulamanızı sa�
 |---|---|
 | **Defter** | Yalnızca eklenebilir çift taraflı yevmiye, veritabanı tetikleyicileriyle denge ve değişmezlik, telafi kayıtları, mizan |
 | **Ödemeler** | Transfer, cüzdan transferi, simüle para yatırma/çekme, zamanlanmış transfer, iptal, ters kayıt, iade, zorunlu yaşam döngüsü durum makinesi |
+| **Çok para birimi** | Tek kullanımlık kur teklifli dövizli transferler (marj, 60 sn fiyat garantisi), döviz pozisyon hesaplarıyla para birimi başına dengeli kayıtlar, marj geliri, gerçekleşmemiş kâr/zarara periyodik kur değerlemesi |
 | **Idempotency** | İstemci ve işlem bazında `Idempotency-Key`, istek parmak izi, uyumsuzlukta `409`, veritabanı benzersiz anahtarıyla eşzamanlılık güvenliği |
 | **Dağıtık işlemler** | Kafka üzerinde kalıcı durumlu orkestrasyonlu sagalar, zaman aşımı, idempotent yeniden gönderim, telafi, takılı saga tespiti |
 | **Mesajlaşma** | Her serviste transactional outbox, inbox ile tekilleştirme, üstel geri çekilmeli retry topic'leri, ölü mektup kuyrukları (DLQ), lag izleme |
@@ -162,6 +163,28 @@ PROCESSING → COMPLETED` adımlarını durum zaman çizelgesi ve yaşam döngü
 
 **Deneyin:** aynı transferi hızlıca iki kez gönderin ya da API'yi aynı `Idempotency-Key` ve farklı bir tutarla
 çağırın → `409 IDEMPOTENCY_KEY_REUSED`.
+
+### 3b. Canlı kur teklifiyle dövizli transfer
+<img src="docs/gifs/21-fx-transfer.gif" width="100%" alt="Kur teklifli dövizli transfer">
+
+**Ne görüyorsunuz:** Alice, USD hesabından Emre'nin EUR hesabına ödeme yapar. Hedef hesabın para birimi farklı
+olduğu anda form ödeme servisinden bir **teklif** ister: müşteri kuru, alıcıya geçecek tutar, orta kur, marj ve
+fiyatın ne kadar süre garanti edildiği (60 sn, sonra *Teklifi yenile*). Tamamlanan ödeme, alıcıya geçen tutarı ve
+kuru gösterir.
+
+**Arka planda:** teklif saklanır ve **tek kullanımlıktır** – transfer `fx_quote_id`'yi, aynı tutar ve para
+birimlerini taşımalı ve teklifin süresi dolmamış olmalıdır (`FX_QUOTE_REQUIRED / INVALID / EXPIRED`). Saga USD
+tutarını rezerve eder, **her para biriminde ayrı dengelenen** tek bir yevmiye kaydı atar – USD: müşteri ↔
+`SYSTEM:FX:USD`; EUR: orta kurdan `SYSTEM:FX:EUR` ↔ müşteri + `SYSTEM:FX_REVENUE:EUR` (marj) – ve tahsil işlemi
+çevrilmiş EUR tutarını yatırır. Ters kayıt iki para biriminde de asıl tutarları birebir geri verir; dövizli
+transferlerin iadesi reddedilir.
+
+<img src="docs/gifs/22-fx-revaluation.gif" width="100%" alt="Kur değişikliği ve değerleme">
+
+**Kur değerlemesi:** *Yönetici ayarları → Döviz kurları* ekranında yönetici EUR kurunu değiştirip değerlemeyi
+çalıştırır. Bankanın döviz pozisyonları yeni kurlarla USD'ye çevrilir ve değişim gerçekleşmemiş kâr/zarar olarak
+kaydedilir (`SYSTEM:FX_REVAL:USD` ↔ `SYSTEM:FX_PNL:USD`); çalıştırmalar yalnızca eklenir ve her 15 dakikada bir de
+otomatik yapılır.
 
 ### 4. Ödeme yaşam döngüsü ve saga kulvarları
 <img src="docs/gifs/03-payment-lifecycle.gif" width="100%" alt="Yaşam döngüsü durum makinesi ve saga kulvarları">
@@ -511,10 +534,10 @@ defter için Hypothesis özellik testleri, dolandırıcılık, yetkilendirme ve 
 **Doğrulama durumu (2026-12-06)**
 | Kontrol | Sonuç |
 |---|---|
-| Python test grupları (10 grup, gerçek PostgreSQL) | ~2.200 test geçiyor |
-| Arayüz (lint, 97 birim testi, üretim derlemesi) | geçiyor |
+| Python test grupları (10 grup, gerçek PostgreSQL) | ~2.250 test geçiyor |
+| Arayüz (lint, 102 birim testi, üretim derlemesi) | geçiyor |
 | Boş durumdan `docker compose up --build` | tüm servisler 2 dakikadan kısa sürede sağlıklı, demo verisi yüklü |
-| Uçtan uca değişmez kontrolleri (`make e2e`) | 30 / 30 |
+| Uçtan uca değişmez kontrolleri (`make e2e`, dövizli dahil) | 39 / 39 |
 | Hata senaryoları (`scripts/run_simulations.py`) | 11 / 11 |
 | Yük testleri | bkz. [docs/benchmarks.md](docs/benchmarks.md) (100 kullanıcı: %0 hata, p95 16 ms) |
 | Ödeme hattı (3.000 transferlik patlama) | servis başına 1 worker ile saniyede 39,6 tamamlanan transfer → `make up-scaled` ile 66,4 (+%68) |
@@ -536,7 +559,7 @@ scripts/              seed, uçtan uca kontroller, hata senaryoları, k8s ürete
 ```
 
 ## Yol haritası
-- [ ] Kur teklifli çok para birimli transferler ve kur farkı kayıtları
+- [x] Kur teklifli çok para birimli transferler ve kur farkı kayıtları
 - [ ] Oku-işle-yaz tüketicileri için Kafka transaction'ları; şema kaydı (Avro / Protobuf)
 - [ ] Kiracı bazlı bölümleme ve parçalanmış defterler
 - [ ] mTLS servis ağı, Vault tabanlı gizli bilgiler, OIDC girişi

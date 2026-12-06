@@ -63,6 +63,10 @@ Açıklama: `[x]` tamamlandı ve test edildi · `[~]` uygulandı, kısmen doğru
       offsets after commit; unit + real-broker tests) – **throughput effect not yet measured** (`make pipeline-bench`
       with `REPORTING_CONSUMER_BATCH_SIZE=1` vs `200`) / toplu işleme uygulandı, etkisi henüz ölçülmedi
 - [ ] Separate PostgreSQL instances per service in a production profile (Postgres is the next shared bottleneck)
+- [x] Multi-currency transfers: single-use FX quotes (payment rate book, spread, 60 s), entries balanced per
+      currency through SYSTEM:FX:<CUR>, spread revenue, FX revaluation (ledger, on demand + every 15 min),
+      FX-aware account capture, USD-equivalent large-amount fraud rule, UI quote panel and admin FX tab,
+      e2e 39/39 / çok para birimli transferler
 
 ## Phase 10 – Documentation & GitHub / Dokümantasyon ve GitHub
 - [x] README (EN) + README.tr.md, diagrams, demo walkthrough, screenshots
@@ -87,3 +91,6 @@ Açıklama: `[x]` tamamlandı ve test edildi · `[~]` uygulandı, kısmen doğru
 | 2026-12-06 | Default replicas stay at 1 (memory: ~150 MB per worker); `make up-scaled` for 3/3/2/2. |
 | 2026-12-06 | Batch mode only for the reporting projection; financial consumers keep one transaction per message (short row locks, no cross-batch deadlocks). Offsets: auto-store off, explicit commit after the DB commit, synchronous commit of processed offsets on shutdown, revoked partitions forgotten. |
 | 2026-12-06 | FAILED outbox rows are resolved by an operator (`finflow_common.outbox.admin`: requeue or discard with reason, dry run by default) – never automatically. |
+| 2026-12-06 | FX: the payment service owns the rate book (DB, admin API); the ledger reads it via the internal API for revaluation (Redis is not a source of truth). Quotes are single-use and expire after 60 s; FX transfers cannot be scheduled or refunded (reversal instead). |
+| 2026-12-06 | FX ledger model: one entry, balanced per currency; legs booked against SYSTEM:FX:<CUR> at the mid rate, spread to SYSTEM:FX_REVENUE:<CUR>; revaluation books Δ(USD value of positions) to SYSTEM:FX_REVAL:USD ↔ SYSTEM:FX_PNL:USD. The INV-1 trigger now checks each line against its account's currency. |
+| 2026-12-06 | New event fields are optional (schema_version unchanged); single-currency ledger lines keep the old wire format (no `currency` key). |

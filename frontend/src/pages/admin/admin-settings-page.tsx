@@ -17,6 +17,7 @@ import { adminSettingsApi, usersApi } from '@/api/services/identity'
 import { ROLES, type AdminSetting, type FraudSettings, type Role, type User } from '@/api/types'
 import { FilterBar, SearchInput, SelectFilter } from '@/components/common/filters'
 import { FormField } from '@/components/common/form-field'
+import { FxPositionCard, FxRatesCard } from '@/components/fx/fx-admin'
 import { PageHeader } from '@/components/common/page-header'
 import { Pagination } from '@/components/common/pagination'
 import { EmptyState, QueryState, TableSkeleton } from '@/components/common/states'
@@ -372,6 +373,7 @@ export default function AdminSettingsPage() {
           <TabsTrigger value="users">{t('admin.users')}</TabsTrigger>
           <TabsTrigger value="system">{t('admin.systemSettings')}</TabsTrigger>
           <TabsTrigger value="fraud">{t('admin.fraudThresholds')}</TabsTrigger>
+          <TabsTrigger value="fx">{t('fx.rates')}</TabsTrigger>
         </TabsList>
         <TabsContent value="users">
           <UsersTab />
@@ -381,6 +383,10 @@ export default function AdminSettingsPage() {
         </TabsContent>
         <TabsContent value="fraud">
           <FraudSettingsTab />
+        </TabsContent>
+        <TabsContent value="fx" className="space-y-6">
+          <FxRatesCard />
+          <FxPositionCard canRevalue />
         </TabsContent>
       </Tabs>
     </div>

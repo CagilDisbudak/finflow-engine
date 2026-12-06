@@ -40,6 +40,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { useIdempotentSubmit } from '@/hooks/use-idempotent-submit'
 import { POLL_INTERVAL_MS, usePaymentQuery } from '@/hooks/use-payment-query'
+import { displayRate } from '@/lib/fx'
 import { formatDateTime, shortId } from '@/lib/format'
 import { compareAmounts, normalizeAmount, subtractAmounts, toMinorUnits, validateAmount } from '@/lib/money'
 import { can } from '@/lib/permissions'
@@ -250,7 +251,8 @@ export default function PaymentDetailPage() {
     (p.payment_type === 'TRANSFER' || p.payment_type === 'WALLET_TRANSFER') &&
     !!p.destination_account_id &&
     own.has(p.destination_account_id) &&
-    remainingMinor > 0n
+    remainingMinor > 0n &&
+    !p.destination_currency // FX transfers are reversed by an operator, not refunded / döviz: yalnızca ters kayıt
 
   return (
     <div className="space-y-6">
@@ -323,6 +325,20 @@ export default function PaymentDetailPage() {
                 { label: t('payment.source'), value: <AccountRef id={p.source_account_id} own={own} staff={staff} /> },
                 { label: t('payment.destination'), value: <AccountRef id={p.destination_account_id} own={own} staff={staff} /> },
                 { label: t('payment.amount'), value: <MoneyText amount={p.amount} currency={p.currency} /> },
+                {
+                  label: t('fx.recipientGets'),
+                  value: p.destination_amount && p.destination_currency ? <MoneyText amount={p.destination_amount} currency={p.destination_currency} /> : '—',
+                  hidden: !p.destination_currency,
+                },
+                {
+                  label: t('fx.rate'),
+                  value: p.fx_rate ? (
+                    <span className="tabular" title={p.fx_mid_rate ? `${t('fx.midRate')}: ${displayRate(p.fx_mid_rate)}` : undefined}>
+                      {t('fx.rateLine', { from: p.currency, rate: displayRate(p.fx_rate), to: p.destination_currency })}
+                    </span>
+                  ) : '—',
+                  hidden: !p.fx_rate,
+                },
                 { label: t('payment.refundedAmount'), value: <MoneyText amount={p.refunded_amount} currency={p.currency} />, hidden: !p.refunded_amount || toMinorUnits(p.refunded_amount) === 0n },
                 { label: t('payment.scheduledFor'), value: formatDateTime(p.scheduled_for, i18n.language), hidden: !p.scheduled_for },
                 { label: t('payment.ledgerReference'), value: p.ledger_reference ? <span className="font-mono text-xs">{p.ledger_reference}</span> : '—' },

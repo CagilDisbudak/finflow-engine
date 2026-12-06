@@ -5,6 +5,8 @@ import type {
   LedgerAccountBalance,
   LedgerEntry,
   LedgerEntryFilters,
+  FxPositions,
+  FxRevaluationRun,
   PageParams,
   Paginated,
   TrialBalance,
@@ -18,4 +20,7 @@ export const ledgerApi = {
   accountBalance: (accountRef: string) =>
     api.get<LedgerAccountBalance>(`/ledger/accounts/${encodeURIComponent(accountRef)}/balance`),
   trialBalance: () => api.get<TrialBalance>('/ledger/trial-balance'),
+  fxPositions: () => api.get<FxPositions>('/ledger/fx/positions'),
+  fxRevaluations: () => api.get<{ items: FxRevaluationRun[] }>('/ledger/fx/revaluations'),
+  runFxRevaluation: () => api.post<FxRevaluationRun>('/ledger/fx/revaluations', {}),
 }

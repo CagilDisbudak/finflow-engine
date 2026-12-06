@@ -83,6 +83,8 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 | `step` | SagaStep | yes |
 | `operation_id` | string | yes |
 | `destination_account_id` | string | null | no |
+| `destination_amount` | number | string | null | no |
+| `destination_currency` | string | null | no |
 
 <details><summary>JSON Schema</summary>
 
@@ -137,6 +139,33 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
       ],
       "default": null,
       "title": "Destination Account Id"
+    },
+    "destination_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Destination Amount"
+    },
+    "destination_currency": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Destination Currency"
     }
   },
   "required": [
@@ -452,6 +481,7 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 | `destination_account_id` | string | null | no |
 | `amount` | number | string | yes |
 | `currency` | string | yes |
+| `destination_currency` | string | null | no |
 
 <details><summary>JSON Schema</summary>
 
@@ -549,6 +579,18 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
     "currency": {
       "title": "Currency",
       "type": "string"
+    },
+    "destination_currency": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Destination Currency"
     }
   },
   "required": [
@@ -742,7 +784,8 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
         "DEPOSIT",
         "WITHDRAWAL",
         "REFUND",
-        "REVERSAL"
+        "REVERSAL",
+        "FX_REVALUATION"
       ],
       "title": "EntryType",
       "type": "string"
@@ -766,6 +809,18 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
             }
           ],
           "title": "Amount"
+        },
+        "currency": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Currency"
         }
       },
       "required": [
@@ -2112,6 +2167,8 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 | `destination_account_id` | string | null | no |
 | `amount` | number | string | yes |
 | `currency` | string | yes |
+| `destination_amount` | number | string | null | no |
+| `destination_currency` | string | null | no |
 
 <details><summary>JSON Schema</summary>
 
@@ -2186,6 +2243,33 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
     "currency": {
       "title": "Currency",
       "type": "string"
+    },
+    "destination_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Destination Amount"
+    },
+    "destination_currency": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Destination Currency"
     }
   },
   "required": [
@@ -2738,7 +2822,8 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
         "DEPOSIT",
         "WITHDRAWAL",
         "REFUND",
-        "REVERSAL"
+        "REVERSAL",
+        "FX_REVALUATION"
       ],
       "title": "EntryType",
       "type": "string"
@@ -2795,6 +2880,18 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
           ],
           "default": null,
           "title": "Balance After"
+        },
+        "currency": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Currency"
         }
       },
       "required": [
@@ -3142,6 +3239,8 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 | `ledger_reference` | string | null | no |
 | `created_at` | string | null | no |
 | `changed_at` | string (date-time) | yes |
+| `destination_amount` | number | string | null | no |
+| `destination_currency` | string | null | no |
 
 <details><summary>JSON Schema</summary>
 
@@ -3299,6 +3398,33 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
       "format": "date-time",
       "title": "Changed At",
       "type": "string"
+    },
+    "destination_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Destination Amount"
+    },
+    "destination_currency": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Destination Currency"
     }
   },
   "required": [
@@ -3339,6 +3465,8 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 | `ledger_reference` | string | null | no |
 | `created_at` | string | null | no |
 | `changed_at` | string (date-time) | yes |
+| `destination_amount` | number | string | null | no |
+| `destination_currency` | string | null | no |
 
 <details><summary>JSON Schema</summary>
 
@@ -3496,6 +3624,33 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
       "format": "date-time",
       "title": "Changed At",
       "type": "string"
+    },
+    "destination_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Destination Amount"
+    },
+    "destination_currency": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Destination Currency"
     }
   },
   "required": [
@@ -3536,6 +3691,8 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 | `ledger_reference` | string | null | no |
 | `created_at` | string | null | no |
 | `changed_at` | string (date-time) | yes |
+| `destination_amount` | number | string | null | no |
+| `destination_currency` | string | null | no |
 
 <details><summary>JSON Schema</summary>
 
@@ -3693,6 +3850,33 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
       "format": "date-time",
       "title": "Changed At",
       "type": "string"
+    },
+    "destination_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Destination Amount"
+    },
+    "destination_currency": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Destination Currency"
     }
   },
   "required": [
@@ -3733,6 +3917,8 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 | `ledger_reference` | string | null | no |
 | `created_at` | string | null | no |
 | `changed_at` | string (date-time) | yes |
+| `destination_amount` | number | string | null | no |
+| `destination_currency` | string | null | no |
 
 <details><summary>JSON Schema</summary>
 
@@ -3890,6 +4076,33 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
       "format": "date-time",
       "title": "Changed At",
       "type": "string"
+    },
+    "destination_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Destination Amount"
+    },
+    "destination_currency": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Destination Currency"
     }
   },
   "required": [
@@ -3926,6 +4139,10 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 | `description` | string | null | no |
 | `original_payment_id` | string | null | no |
 | `requested_at` | string (date-time) | yes |
+| `destination_amount` | number | string | null | no |
+| `destination_currency` | string | null | no |
+| `fx_rate` | number | string | null | no |
+| `fx_mid_rate` | number | string | null | no |
 
 <details><summary>JSON Schema</summary>
 
@@ -4028,6 +4245,63 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
       "format": "date-time",
       "title": "Requested At",
       "type": "string"
+    },
+    "destination_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Destination Amount"
+    },
+    "destination_currency": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Destination Currency"
+    },
+    "fx_rate": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fx Rate"
+    },
+    "fx_mid_rate": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fx Mid Rate"
     }
   },
   "required": [
@@ -4063,6 +4337,8 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 | `amount` | number | string | yes |
 | `currency` | string | yes |
 | `ledger_reference` | string | yes |
+| `destination_amount` | number | string | null | no |
+| `destination_currency` | string | null | no |
 
 <details><summary>JSON Schema</summary>
 
@@ -4148,6 +4424,33 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
     "ledger_reference": {
       "title": "Ledger Reference",
       "type": "string"
+    },
+    "destination_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Destination Amount"
+    },
+    "destination_currency": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Destination Currency"
     }
   },
   "required": [
@@ -4189,6 +4492,8 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 | `ledger_reference` | string | null | no |
 | `created_at` | string | null | no |
 | `changed_at` | string (date-time) | yes |
+| `destination_amount` | number | string | null | no |
+| `destination_currency` | string | null | no |
 
 <details><summary>JSON Schema</summary>
 
@@ -4346,6 +4651,33 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
       "format": "date-time",
       "title": "Changed At",
       "type": "string"
+    },
+    "destination_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Destination Amount"
+    },
+    "destination_currency": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Destination Currency"
     }
   },
   "required": [
@@ -4386,6 +4718,8 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 | `ledger_reference` | string | null | no |
 | `created_at` | string | null | no |
 | `changed_at` | string (date-time) | yes |
+| `destination_amount` | number | string | null | no |
+| `destination_currency` | string | null | no |
 
 <details><summary>JSON Schema</summary>
 
@@ -4543,6 +4877,33 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
       "format": "date-time",
       "title": "Changed At",
       "type": "string"
+    },
+    "destination_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Destination Amount"
+    },
+    "destination_currency": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Destination Currency"
     }
   },
   "required": [
@@ -4583,6 +4944,8 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
 | `ledger_reference` | string | null | no |
 | `created_at` | string | null | no |
 | `changed_at` | string (date-time) | yes |
+| `destination_amount` | number | string | null | no |
+| `destination_currency` | string | null | no |
 
 <details><summary>JSON Schema</summary>
 
@@ -4740,6 +5103,33 @@ Retry / DLQ topics per consumer group / Tüketici grubu başına retry ve DLQ to
       "format": "date-time",
       "title": "Changed At",
       "type": "string"
+    },
+    "destination_amount": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Destination Amount"
+    },
+    "destination_currency": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Destination Currency"
     }
   },
   "required": [
